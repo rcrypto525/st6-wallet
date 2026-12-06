@@ -80,6 +80,7 @@ body{padding:calc(env(safe-area-inset-top) + 14px) 14px calc(env(safe-area-inset
   <div id="trades"><div class="empty">Waiting for the first update from your PC…</div></div>
   <div class="foot">🔒 View only · transfers stay on your PC · <span id="upd">—</span></div>
   <div class="foot"><button class="btn2" id="reset">Change topic</button></div>
+  <div class="foot" id="diag" style="text-align:left;word-break:break-all"></div>
 </main>
 
 <div id="pop" role="alert"><div class="t" id="pop-t"></div><div class="d" id="pop-d"></div><div class="s" id="pop-s"></div></div>
@@ -99,6 +100,8 @@ let topic = store.get("sts_topic") || "";
 let feed = null, chainBal = null, soundOn = false, actx = null;
 let seen = new Set(JSON.parse(store.get("sts_seen") || "[]"));
 let firstFeed = true;
+const diag = { feed: "not tried", rpc: "not tried", v: "v4" };
+function showDiag(){ const e = document.getElementById("diag"); if (e) e.textContent = `check ${diag.v} · feed: ${diag.feed} · balance: ${diag.rpc}`; }
 
 function showSetup(){ $("setup").style.display = "block"; $("app").style.display = "none"; $("topic").value = topic; }
 function showApp(){ $("setup").style.display = "none"; $("app").style.display = "block"; }
@@ -148,21 +151,25 @@ async function rpcBalance(){
     try {
       const r = await tfetch(u, { method:"POST", headers:{"Content-Type":"application/json"},
         body: JSON.stringify({ jsonrpc:"2.0", id:1, method:"getBalance", params:[BURNER, {commitment:"confirmed"}] }) });
-      const j = await r.json();
-      if (j && j.result && typeof j.result.value === "number") return j.result.value;
-    } catch(e) {}
+      const txt = await r.text();
+      let j = null; try { j = JSON.parse(txt); } catch(e) {}
+      if (j && j.result && typeof j.result.value === "number") { diag.rpc = "OK " + new URL(u).host; return j.result.value; }
+      diag.rpc = `${new URL(u).host} HTTP ${r.status} ${txt.slice(0,60)}`;
+    } catch(e) { diag.rpc = `${new URL(u).host} ${e.name}: ${e.message}`.slice(0,120); }
   }
   return null;
 }
 async function readFeed(){
   try {
     const r = await tfetch(`https://ntfy.sh/${encodeURIComponent(topic)}-feed/json?poll=1&since=12h`, { cache:"no-store" });
-    if (!r.ok) return null;
-    const lines = (await r.text()).trim().split("\n");
+    const txt = await r.text();
+    if (!r.ok) { diag.feed = `HTTP ${r.status} ${txt.slice(0,60)}`; return null; }
+    const lines = txt.trim() ? txt.trim().split("\n") : [];
     for (let i = lines.length - 1; i >= 0; i--) {
-      try { const ev = JSON.parse(lines[i]); if (ev.event === "message" && ev.message) { const b = JSON.parse(ev.message); if (b && b.v === 1) return b; } } catch(e) {}
+      try { const ev = JSON.parse(lines[i]); if (ev.event === "message" && ev.message) { const b = JSON.parse(ev.message); if (b && b.v === 1) { diag.feed = `OK (${lines.length} msgs)`; return b; } } } catch(e) {}
     }
-  } catch(e) {}
+    diag.feed = `reached ntfy, but 0 updates from the PC in 12 h (${lines.length} lines)`;
+  } catch(e) { diag.feed = `${e.name}: ${e.message}`.slice(0,120); }
   return null;
 }
 const fmt = (x,n) => (x >= 0 ? "+" : "") + x.toFixed(n);
@@ -220,8 +227,8 @@ function celebrate(f){
 }
 async function tick(){
   if (!topic) return;
-  readFeed().then(f => { if (f) { feed = f; celebrate(f); } render(); });
-  rpcBalance().then(b => { if (b != null) { chainBal = b; render(); } });
+  readFeed().then(f => { if (f) { feed = f; celebrate(f); } render(); showDiag(); });
+  rpcBalance().then(b => { if (b != null) { chainBal = b; render(); } showDiag(); });
 }
 if (topic) { showApp(); tick(); } else showSetup();
 setInterval(() => { if (topic && document.visibilityState === "visible") tick(); }, 10000);
