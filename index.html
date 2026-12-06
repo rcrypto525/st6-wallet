@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0E1116">
+<title>Seal Team Six Wallet</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{--bg:#0E1116;--card:#161B22;--ink:#E8E8E8;--dim:#888780;--mid:#B4B2A9;--green:#3FB950;--forest:#228B22;--red:#E24B4A;--gold:#EF9F27;--blue:#378ADD}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{padding:calc(env(safe-area-inset-top) + 14px) 14px calc(env(safe-area-inset-bottom) + 18px);max-width:520px;margin:0 auto}
+.title{color:var(--forest);font-weight:700;font-size:18px;display:flex;justify-content:space-between;align-items:center}
+.title button{background:none;border:0;color:var(--dim);font-size:13px;padding:8px}
+.bal{font-size:40px;font-weight:700;margin-top:6px}
+.row{display:flex;justify-content:space-between;gap:8px;color:var(--mid);font-size:13px}
+.pills{display:flex;gap:10px;align-items:center;margin:10px 0 12px;flex-wrap:wrap}
+.pill{color:#fff;font-size:12px;font-weight:700;padding:4px 10px;border-radius:5px}
+.card{background:var(--card);border-radius:12px;padding:12px;margin-bottom:10px}
+.strat{color:var(--blue);font-weight:700;font-size:16px}
+.small{font-size:12px;color:var(--mid);margin-top:3px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:10px}
+.grid .card{margin:0;padding:10px}
+.lab{font-size:11px;color:var(--dim)}
+.wr{font-weight:700;font-size:20px}
+.h{font-size:12px;color:var(--dim);margin:6px 0 6px}
+.tr{display:flex;justify-content:space-between;gap:8px;padding:9px 10px;border-radius:7px;margin-bottom:5px;font-size:13px}
+.tr .l{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tr .r{white-space:nowrap;font-weight:700}
+.loss{background:#3B1A1A}.loss .r{color:#F09595}
+.win{background:#13301C}.win .r{color:#7EE787}
+.nice{background:#1F6F2E}.nice .r{color:#fff}
+.big{background:#7A5510}.big .r{color:#FFE9B0}
+.empty{color:var(--dim);font-size:13px;padding:10px}
+.foot{font-size:11px;color:var(--dim);text-align:center;margin-top:12px}
+.warn{background:#4A1B0C;color:#F5C4B3;border-radius:10px;padding:10px;font-size:13px;margin-bottom:10px;display:none}
+#setup{display:none}
+#setup input{width:100%;font-size:16px;padding:12px;border-radius:8px;border:1px solid #444;background:#0b0d11;color:var(--ink);margin:10px 0}
+.btn{display:block;width:100%;font-size:16px;font-weight:700;padding:13px;border-radius:9px;border:0;background:var(--forest);color:#fff}
+.btn2{background:none;border:1px solid #444;color:var(--mid);font-size:13px;padding:8px 12px;border-radius:8px}
+#pop{position:fixed;left:50%;top:30%;transform:translateX(-50%);width:86%;max-width:420px;background:var(--bg);border:3px solid var(--green);border-radius:14px;padding:18px;text-align:center;display:none;z-index:9}
+#pop.bigp{border-color:var(--gold)}
+#pop .t{font-size:22px;font-weight:800}
+#pop .d{font-size:17px;font-weight:700;color:var(--green);margin-top:6px}
+#pop .s{font-size:12px;color:var(--mid);margin-top:4px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<section id="setup">
+  <div class="title">Seal Team Six Wallet</div>
+  <p class="small" style="font-size:14px">One-time setup on this phone: type your private ntfy topic (the same one your phone's ntfy app is subscribed to). It stays on this phone only.</p>
+  <input id="topic" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sts-wallet-…">
+  <div id="serr" style="color:var(--red);font-size:13px;min-height:18px"></div>
+  <button class="btn" id="save">Start</button>
+</section>
+
+<main id="app" style="display:none">
+  <div class="title"><span>Seal Team Six Wallet</span><button id="snd" aria-label="Turn on win sounds">🔇 sounds off</button></div>
+  <div class="bal" id="bal">— SOL</div>
+  <div class="row"><span id="usd">≈ $—</span><span id="day">today —</span></div>
+  <div class="pills"><span class="pill" id="mode" style="background:#555">—</span><span id="alive" class="small" style="margin:0">● waiting for PC…</span></div>
+  <div class="warn" id="warn"></div>
+  <div class="card">
+    <div class="strat" id="strat">Strategy: —</div>
+    <div class="small" id="comp">—</div>
+    <div class="small" id="sw" style="color:var(--dim)">—</div>
+  </div>
+  <div class="grid">
+    <div class="card"><div class="lab">Current strategy</div><div class="wr" id="s-cur">—</div><div class="small" id="p-cur">—</div></div>
+    <div class="card"><div class="lab">Overall</div><div class="wr" id="s-all">—</div><div class="small" id="p-all">—</div></div>
+    <div class="card"><div class="lab">Today</div><div class="wr" id="s-today">—</div><div class="small" id="p-today">—</div></div>
+  </div>
+  <div class="h" id="trh">Trades</div>
+  <div id="trades"><div class="empty">Waiting for the first update from your PC…</div></div>
+  <div class="foot">🔒 View only · transfers stay on your PC · <span id="upd">—</span></div>
+  <div class="foot"><button class="btn2" id="reset">Change topic</button></div>
+</main>
+
+<div id="pop" role="alert"><div class="t" id="pop-t"></div><div class="d" id="pop-d"></div><div class="s" id="pop-s"></div></div>
+
+<script>
+{
+const BURNER = "84ys2H2syr9G4xLnnDJXTGXQNQ6weaSuoC44suaZ9xy5"; // public address only - never a key
+const RPCS = ["https://api.mainnet-beta.solana.com", "https://solana-rpc.publicnode.com"];
+const NICE = 30, BIG = 50, STALE_MIN = 20;
+const $ = id => document.getElementById(id);
+const store = { get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } },
+                set(k,v){ try { localStorage.setItem(k,v); } catch(e){} } };
+let topic = store.get("sts_topic") || "";
+let feed = null, chainBal = null, soundOn = false, actx = null;
+let seen = new Set(JSON.parse(store.get("sts_seen") || "[]"));
+let firstFeed = true;
+
+function showSetup(){ $("setup").style.display = "block"; $("app").style.display = "none"; $("topic").value = topic; }
+function showApp(){ $("setup").style.display = "none"; $("app").style.display = "block"; }
+$("save").addEventListener("click", () => {
+  const v = $("topic").value.trim();
+  if (!/^[A-Za-z0-9_-]{8,64}$/.test(v)) { $("serr").textContent = "Enter your topic (letters, numbers, - and _ only)."; return; }
+  topic = v.replace(/-feed$/, ""); store.set("sts_topic", topic); showApp(); tick();
+});
+$("topic").addEventListener("input", () => $("serr").textContent = "");
+$("reset").addEventListener("click", showSetup);
+$("snd").addEventListener("click", () => {
+  soundOn = !soundOn;
+  if (soundOn) { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); tune(false); } catch(e){ soundOn = false; } }
+  $("snd").textContent = soundOn ? "🔊 sounds on" : "🔇 sounds off";
+});
+
+function tune(big){
+  if (!soundOn || !actx) return;
+  const notes = big ? [[523,.12],[659,.12],[784,.12],[1047,.35],[784,.12],[1047,.5],[1319,.6]] : [[523,.11],[523,.11],[523,.11],[698,.35],[587,.12],[698,.45]];
+  let t = actx.currentTime + 0.05;
+  for (const [f,d] of notes) {
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = "triangle"; o.frequency.value = f; o.connect(g); g.connect(actx.destination);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    o.start(t); o.stop(t + d + 0.02); t += d * 0.9;
+  }
+}
+let popTimer = null;
+function popup(tr){
+  const big = tr[4] >= BIG;
+  $("pop").className = big ? "bigp" : "";
+  $("pop-t").textContent = big ? "🏆 BIG WIN 🏆" : "✅ NICE WIN";
+  $("pop-t").style.color = big ? "var(--gold)" : "var(--green)";
+  $("pop-d").textContent = `${tr[1]}   ${tr[4] >= 0 ? "+" : ""}${tr[4]}%   ${tr[3] >= 0 ? "+" : ""}${tr[3].toFixed(4)} SOL`;
+  $("pop-s").textContent = `${tr[2]} · ${tr[0].slice(6)}`;
+  $("pop").style.display = "block"; tune(big);
+  clearTimeout(popTimer); popTimer = setTimeout(() => $("pop").style.display = "none", 12000);
+}
+$("pop").addEventListener("click", () => $("pop").style.display = "none");
+
+async function rpcBalance(){
+  for (const u of RPCS) {
+    try {
+      const r = await fetch(u, { method:"POST", headers:{"Content-Type":"application/json"},
+        body: JSON.stringify({ jsonrpc:"2.0", id:1, method:"getBalance", params:[BURNER, {commitment:"confirmed"}] }) });
+      const j = await r.json();
+      if (j && j.result && typeof j.result.value === "number") return j.result.value;
+    } catch(e) {}
+  }
+  return null;
+}
+async function readFeed(){
+  try {
+    const r = await fetch(`https://ntfy.sh/${encodeURIComponent(topic)}-feed/json?poll=1&since=12h`, { cache:"no-store" });
+    if (!r.ok) return null;
+    const lines = (await r.text()).trim().split("\n");
+    for (let i = lines.length - 1; i >= 0; i--) {
+      try { const ev = JSON.parse(lines[i]); if (ev.event === "message" && ev.message) { const b = JSON.parse(ev.message); if (b && b.v === 1) return b; } } catch(e) {}
+    }
+  } catch(e) {}
+  return null;
+}
+const fmt = (x,n) => (x >= 0 ? "+" : "") + x.toFixed(n);
+function setStat(k, s){
+  const [n, wr, p] = s || [0,0,0];
+  $("s-"+k).textContent = n ? `${wr}% wins` : "—";
+  $("s-"+k).style.color = n ? (wr >= 50 ? "var(--green)" : "var(--gold)") : "var(--ink)";
+  $("p-"+k).textContent = `${n} trades · ${fmt(p,3)} SOL`;
+  $("p-"+k).style.color = p > 0 ? "var(--green)" : p < 0 ? "var(--red)" : "var(--dim)";
+}
+function render(){
+  const f = feed, now = Date.now()/1000;
+  const lam = chainBal != null ? chainBal : (f && f.bal);
+  if (lam != null) {
+    const sol = lam/1e9;
+    $("bal").textContent = sol.toFixed(4) + " SOL";
+    if (f && f.px) $("usd").textContent = `≈ $${(sol*f.px).toFixed(2)}   (SOL $${f.px.toFixed(2)})`;
+    if (f && f.day0) { const d = (lam - f.day0)/1e9; $("day").textContent = `today ${fmt(d,4)} SOL`; $("day").style.color = d >= 0 ? "var(--green)" : "var(--red)"; $("bal").style.color = d >= 0 ? "var(--green)" : "var(--red)"; }
+  }
+  if (!f) { $("warn").style.display = "block"; $("warn").textContent = "No update from your PC yet. If this stays, check that the Seal Team Six wallet is open on your PC, and that the topic is right (Change topic, below)."; return; }
+  const ageMin = (now - f.ts)/60;
+  const live = f.mode === "LIVE";
+  $("mode").textContent = live ? "LIVE · REAL MONEY" : "DRY-RUN · PAPER";
+  $("mode").style.background = live ? "var(--red)" : "#D97706";
+  const ok = f.alive && ageMin <= STALE_MIN;
+  $("alive").textContent = ok ? "● ST6 running" : (ageMin > STALE_MIN ? "● PC OFFLINE (no update)" : "● ST6 NOT RUNNING");
+  $("alive").style.color = ok ? "var(--green)" : "var(--red)";
+  $("warn").style.display = ok ? "none" : "block";
+  $("warn").textContent = ageMin > STALE_MIN ? `No update from your PC for ${Math.round(ageMin)} min. The PC, the wallet app or the internet may be off. The balance above is still live from the blockchain.` : "ST6 has stopped reporting - it is not trading. Check the PC.";
+  $("strat").textContent = "Strategy: " + (f.follow || "—");
+  $("comp").textContent = f.bank != null ? `Compounding ON · bank ${f.bank.toFixed(4)} SOL → buy ${f.buy.toFixed(4)} SOL` : "Compounding off (fixed buy size)";
+  $("sw").textContent = f.sw ? "Last auto switch: " + f.sw : "Last auto switch: none yet (AUTO-PICK checks every 10 min)";
+  setStat("cur", f.stats.cur); setStat("all", f.stats.all); setStat("today", f.stats.today);
+  $("trh").textContent = live ? "Live trades" : "Paper trades (WIN-5H / WIN-5H-MA)";
+  const box = $("trades"); box.textContent = "";
+  if (!f.tr.length) { const e = document.createElement("div"); e.className = "empty"; e.textContent = "No trades yet."; box.appendChild(e); }
+  for (const tr of f.tr) {
+    const d = document.createElement("div");
+    d.className = "tr " + (tr[4] >= BIG ? "big" : tr[4] >= NICE ? "nice" : tr[3] > 0 ? "win" : "loss");
+    const l = document.createElement("span"); l.className = "l"; l.textContent = `${tr[0].slice(6)}  ${tr[1]}  · ${tr[2]}`;
+    const r = document.createElement("span"); r.className = "r"; r.textContent = `${fmt(tr[3],4)} · ${fmt(tr[4],0)}%`;
+    d.append(l, r);
+    if (tr[4] >= NICE) d.addEventListener("click", () => popup(tr));
+    box.appendChild(d);
+  }
+  $("upd").textContent = `updated ${ageMin < 1 ? "just now" : Math.round(ageMin) + " min ago"}`;
+}
+function celebrate(f){
+  for (const tr of f.tr) {
+    const k = tr.slice(0,3).join("|");
+    if (!seen.has(k)) { seen.add(k); if (!firstFeed && tr[4] >= NICE) popup(tr); }
+  }
+  firstFeed = false;
+  store.set("sts_seen", JSON.stringify([...seen].slice(-200)));
+}
+async function tick(){
+  if (!topic) return;
+  const [b, f] = await Promise.all([rpcBalance(), readFeed()]);
+  if (b != null) chainBal = b;
+  if (f) { feed = f; celebrate(f); }
+  render();
+}
+if (topic) { showApp(); tick(); } else showSetup();
+setInterval(() => { if (topic && document.visibilityState === "visible") tick(); }, 10000);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") tick(); });
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+</script>
+</body>
+</html>
