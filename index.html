@@ -271,7 +271,7 @@ function renderHolds(){
   const f = feed, box = $("holds");
   if (!f || !("h" in f)) { box.innerHTML = '<div class="empty">Update the PC wallet + ST6 (1.2.29) to see holdings here.</div>'; return; }
   const stale = (Date.now()/1000 - f.ts)/60 > STALE_MIN;
-  $("hh").textContent = f.hm ? `Holdings (${f.hm})` : "Holdings";
+  $("hh").textContent = (f.hm ? `Holdings (${f.hm})` : "Holdings") + (sellKey ? " · 📱 phone selling ON" : " · phone selling OFF (scan the PC's QR)");
   box.textContent = "";
   if (!f.h.length) { const e = document.createElement("div"); e.className = "empty"; e.textContent = "Nothing held right now - ST6 buys when the trader it copies buys."; box.appendChild(e); return; }
   for (const h of f.h) {
