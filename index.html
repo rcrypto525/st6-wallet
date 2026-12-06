@@ -106,7 +106,7 @@ body{padding:calc(env(safe-area-inset-top) + 14px) 14px calc(env(safe-area-inset
 {
 const BURNER = "84ys2H2syr9G4xLnnDJXTGXQNQ6weaSuoC44suaZ9xy5"; // public address only - never a key
 const RPCS = ["https://api.mainnet-beta.solana.com", "https://solana-rpc.publicnode.com"];
-const NICE = 30, BIG = 50, STALE_MIN = 20;
+const NICE = 30, BIG = 50, STALE_MIN = 45; // v8 (12-06): the PC sends a heartbeat every 30 min (ntfy free daily limit)
 const $ = id => document.getElementById(id);
 const store = { get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } },
                 set(k,v){ try { localStorage.setItem(k,v); } catch(e){} } };
