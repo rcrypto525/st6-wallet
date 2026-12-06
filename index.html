@@ -339,18 +339,21 @@ function celebrate(f){
   firstFeed = false;
   store.set("sts_seen", JSON.stringify([...seen].slice(-200)));
 }
-async function tick(){
+let lastFeedT = 0; // v9 (12-06): ask ntfy for the PC feed at most once a minute (2 phones on home Wi-Fi share the PC's ntfy allowance)
+async function tick(force){
   if (!topic) return;
-  readFeed().then(async f => {
+  const feedDue = force || Date.now() - lastFeedT >= 60000;
+  if (feedDue) lastFeedT = Date.now();
+  (feedDue ? readFeed() : Promise.resolve(null)).then(async f => {
     if (f) { feed = f; celebrate(f); }
     if (feed && feed.h && feed.h.length) await livePrices(feed.h.filter(h => h[7]).map(h => h[0]));
     render(); showDiag();
   });
   rpcBalance().then(b => { if (b != null) { chainBal = b; render(); } showDiag(); });
 }
-if (topic) { showApp(); tick(); } else showSetup();
+if (topic) { showApp(); tick(true); } else showSetup();
 setInterval(() => { if (topic && document.visibilityState === "visible") tick(); }, 10000);
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") tick(); });
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") tick(Date.now() - lastFeedT >= 20000); });
 let deferred = null;
 window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); deferred = e; $("inst").style.display = "block"; });
 $("inst").addEventListener("click", async () => { if (!deferred) return; deferred.prompt(); try { await deferred.userChoice; } catch(e) {} deferred = null; $("inst").style.display = "none"; });
