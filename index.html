@@ -139,10 +139,14 @@ function popup(tr){
 }
 $("pop").addEventListener("click", () => $("pop").style.display = "none");
 
+function tfetch(u, o = {}, ms = 8000){ // every request gives up after 8 s, so one slow server never stalls the screen
+  const c = new AbortController(); const t = setTimeout(() => c.abort(), ms);
+  return fetch(u, { ...o, signal: c.signal }).finally(() => clearTimeout(t));
+}
 async function rpcBalance(){
   for (const u of RPCS) {
     try {
-      const r = await fetch(u, { method:"POST", headers:{"Content-Type":"application/json"},
+      const r = await tfetch(u, { method:"POST", headers:{"Content-Type":"application/json"},
         body: JSON.stringify({ jsonrpc:"2.0", id:1, method:"getBalance", params:[BURNER, {commitment:"confirmed"}] }) });
       const j = await r.json();
       if (j && j.result && typeof j.result.value === "number") return j.result.value;
@@ -152,7 +156,7 @@ async function rpcBalance(){
 }
 async function readFeed(){
   try {
-    const r = await fetch(`https://ntfy.sh/${encodeURIComponent(topic)}-feed/json?poll=1&since=12h`, { cache:"no-store" });
+    const r = await tfetch(`https://ntfy.sh/${encodeURIComponent(topic)}-feed/json?poll=1&since=12h`, { cache:"no-store" });
     if (!r.ok) return null;
     const lines = (await r.text()).trim().split("\n");
     for (let i = lines.length - 1; i >= 0; i--) {
@@ -216,10 +220,8 @@ function celebrate(f){
 }
 async function tick(){
   if (!topic) return;
-  const [b, f] = await Promise.all([rpcBalance(), readFeed()]);
-  if (b != null) chainBal = b;
-  if (f) { feed = f; celebrate(f); }
-  render();
+  readFeed().then(f => { if (f) { feed = f; celebrate(f); } render(); });
+  rpcBalance().then(b => { if (b != null) { chainBal = b; render(); } });
 }
 if (topic) { showApp(); tick(); } else showSetup();
 setInterval(() => { if (topic && document.visibilityState === "visible") tick(); }, 10000);
