@@ -60,6 +60,7 @@ body{padding:calc(env(safe-area-inset-top) + 14px) 14px calc(env(safe-area-inset
 </section>
 
 <main id="app" style="display:none">
+  <button class="btn" id="inst" style="display:none;margin-bottom:12px">⬇ Install the ST6 Wallet app on this phone</button>
   <div class="title"><span>Seal Team Six Wallet</span><button id="snd" aria-label="Turn on win sounds">🔇 sounds off</button></div>
   <div class="bal" id="bal">— SOL</div>
   <div class="row"><span id="usd">≈ $—</span><span id="day">today —</span></div>
@@ -92,6 +93,9 @@ const $ = id => document.getElementById(id);
 const store = { get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } },
                 set(k,v){ try { localStorage.setItem(k,v); } catch(e){} } };
 let topic = store.get("sts_topic") || "";
+{ const m = location.hash.match(/^#t=([A-Za-z0-9_-]{8,64})$/);
+  if (m) { topic = m[1].replace(/-feed$/, ""); store.set("sts_topic", topic);
+           try { history.replaceState(null, "", location.pathname); } catch(e) {} } }
 let feed = null, chainBal = null, soundOn = false, actx = null;
 let seen = new Set(JSON.parse(store.get("sts_seen") || "[]"));
 let firstFeed = true;
@@ -220,6 +224,10 @@ async function tick(){
 if (topic) { showApp(); tick(); } else showSetup();
 setInterval(() => { if (topic && document.visibilityState === "visible") tick(); }, 10000);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") tick(); });
+let deferred = null;
+window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); deferred = e; $("inst").style.display = "block"; });
+$("inst").addEventListener("click", async () => { if (!deferred) return; deferred.prompt(); try { await deferred.userChoice; } catch(e) {} deferred = null; $("inst").style.display = "none"; });
+window.addEventListener("appinstalled", () => { $("inst").style.display = "none"; });
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 }
 </script>
