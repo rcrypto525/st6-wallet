@@ -41,6 +41,16 @@ body{padding:calc(env(safe-area-inset-top) + 14px) 14px calc(env(safe-area-inset
 #setup input{width:100%;font-size:16px;padding:12px;border-radius:8px;border:1px solid #444;background:#0b0d11;color:var(--ink);margin:10px 0}
 .btn{display:block;width:100%;font-size:16px;font-weight:700;padding:13px;border-radius:9px;border:0;background:var(--forest);color:#fff}
 .btn2{background:none;border:1px solid #444;color:var(--mid);font-size:13px;padding:8px 12px;border-radius:8px}
+.hold{background:var(--card);border-radius:12px;padding:12px;margin-bottom:8px}
+.hold .top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.hold .nm{font-weight:700;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hold .pc{font-weight:800;font-size:24px;white-space:nowrap}
+.sell{display:block;width:100%;margin-top:10px;font-size:16px;font-weight:800;padding:13px;border-radius:9px;border:0;background:var(--red);color:#fff}
+.sell[disabled]{background:#555;color:#ddd}
+#modal{position:fixed;inset:0;background:rgba(0,0,0,.7);display:none;align-items:center;justify-content:center;z-index:10;padding:18px}
+#modal .box{background:var(--card);border-radius:14px;padding:18px;width:100%;max-width:420px}
+#modal .row2{display:flex;gap:10px;margin-top:16px}
+#modal .row2 button{flex:1;font-size:16px;font-weight:800;padding:13px;border-radius:9px;border:0}
 #pop{position:fixed;left:50%;top:30%;transform:translateX(-50%);width:86%;max-width:420px;background:var(--bg);border:3px solid var(--green);border-radius:14px;padding:18px;text-align:center;display:none;z-index:9}
 #pop.bigp{border-color:var(--gold)}
 #pop .t{font-size:22px;font-weight:800}
@@ -76,13 +86,20 @@ body{padding:calc(env(safe-area-inset-top) + 14px) 14px calc(env(safe-area-inset
     <div class="card"><div class="lab">Overall</div><div class="wr" id="s-all">—</div><div class="small" id="p-all">—</div></div>
     <div class="card"><div class="lab">Today</div><div class="wr" id="s-today">—</div><div class="small" id="p-today">—</div></div>
   </div>
+  <div class="h" id="hh">Holdings</div>
+  <div id="holds"><div class="empty">—</div></div>
   <div class="h" id="trh">Trades</div>
   <div id="trades"><div class="empty">Waiting for the first update from your PC…</div></div>
-  <div class="foot">🔒 View only · transfers stay on your PC · <span id="upd">—</span></div>
+  <div class="foot">🔒 No transfers from the phone · selling needs your PC's key · <span id="upd">—</span></div>
   <div class="foot"><button class="btn2" id="reset">Change topic</button></div>
   <div class="foot" id="diag" style="text-align:left;word-break:break-all"></div>
 </main>
 
+<div id="modal" role="dialog" aria-modal="true"><div class="box">
+  <div style="font-size:20px;font-weight:800">Sell ALL now?</div>
+  <div id="m-txt" style="margin-top:8px;font-size:15px;color:var(--mid)"></div>
+  <div class="row2"><button id="m-no" style="background:#333;color:#fff">Cancel</button><button id="m-yes" style="background:var(--red);color:#fff">SELL</button></div>
+</div></div>
 <div id="pop" role="alert"><div class="t" id="pop-t"></div><div class="d" id="pop-d"></div><div class="s" id="pop-s"></div></div>
 
 <script>
@@ -94,13 +111,15 @@ const $ = id => document.getElementById(id);
 const store = { get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } },
                 set(k,v){ try { localStorage.setItem(k,v); } catch(e){} } };
 let topic = store.get("sts_topic") || "";
-{ const m = location.hash.match(/^#t=([A-Za-z0-9_-]{8,64})$/);
+{ const m = location.hash.match(/^#t=([A-Za-z0-9_-]{8,64})(?:&k=([0-9a-f]{64}))?$/);
   if (m) { topic = m[1].replace(/-feed$/, ""); store.set("sts_topic", topic);
+           if (m[2]) store.set("sts_key", m[2]);   // v6: the phone-sell key from the desktop wallet's QR (never in the page or on ntfy)
            try { history.replaceState(null, "", location.pathname); } catch(e) {} } }
+let sellKey = store.get("sts_key") || "";
 let feed = null, chainBal = null, soundOn = false, actx = null;
 let seen = new Set(JSON.parse(store.get("sts_seen") || "[]"));
 let firstFeed = true;
-const diag = { feed: "not tried", rpc: "not tried", v: "v4" };
+const diag = { feed: "not tried", rpc: "not tried", v: "v6", sell: "" };
 function showDiag(){ // shown only while the PC feed has a problem (the public balance lookup is optional: the PC sends the balance too)
   const e = document.getElementById("diag"); if (!e) return;
   e.textContent = diag.feed.startsWith("OK") ? "" : `check ${diag.v} · feed: ${diag.feed}`;
@@ -206,6 +225,7 @@ function render(){
   $("comp").textContent = f.bank != null ? `Compounding ON · bank ${f.bank.toFixed(4)} SOL → buy ${f.buy.toFixed(4)} SOL` : "Compounding off (fixed buy size)";
   $("sw").textContent = f.sw ? "Last auto switch: " + f.sw : "Last auto switch: none yet (AUTO-PICK checks every 10 min)";
   setStat("cur", f.stats.cur); setStat("all", f.stats.all); setStat("today", f.stats.today);
+  renderHolds();
   $("trh").textContent = live ? "Live trades" : "Paper trades (WIN-5H / WIN-5H-MA)";
   const box = $("trades"); box.textContent = "";
   if (!f.tr.length) { const e = document.createElement("div"); e.className = "empty"; e.textContent = "No trades yet."; box.appendChild(e); }
@@ -220,6 +240,97 @@ function render(){
   }
   $("upd").textContent = `updated ${ageMin < 1 ? "just now" : Math.round(ageMin) + " min ago"}`;
 }
+// ---------------------------------------------------------------- v6 holdings + SELL ALL NOW
+const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join("");
+const unhex = h => new Uint8Array(h.match(/../g).map(x => parseInt(x, 16)));
+async function cmdTopic(){ return "sts-cmd-" + hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("st6-cmd|" + sellKey))).slice(0, 24); }
+async function signCmd(mint, ts, n){
+  const k = await crypto.subtle.importKey("raw", unhex(sellKey), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return hex(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(`${mint}|${ts}|${n}`)));
+}
+const WSOL = "So11111111111111111111111111111111111111112";
+let px = {}, pxAt = 0;          // mint -> SOL price per token (DexScreener), for the live value
+const sentAt = {};               // mint -> when a sell request was sent from this phone
+async function livePrices(mints){
+  if (!mints.length) return;
+  try {
+    const r = await tfetch("https://api.dexscreener.com/latest/dex/tokens/" + mints.join(","), {}, 8000);
+    const j = await r.json(); const best = {};
+    for (const p of (j.pairs || [])) {
+      const m = p.baseToken && p.baseToken.address;
+      if (!mints.includes(m) || !p.quoteToken || p.quoteToken.address !== WSOL) continue;   // SOL-priced pairs only
+      const liq = (p.liquidity && p.liquidity.usd) || 0, v = parseFloat(p.priceNative);
+      if (v > 0 && (!best[m] || liq > best[m][1])) best[m] = [v, liq];
+    }
+    for (const m in best) px[m] = best[m][0];
+    pxAt = Date.now();
+  } catch(e) {}
+}
+const fmtLeft = s => { s = Math.max(0, Math.floor(s)); return s < 3600 ? `${Math.floor(s/60)}m${String(s%60).padStart(2,"0")}s` : `${Math.floor(s/3600)}h${String(Math.floor(s%3600/60)).padStart(2,"0")}m`; };
+function renderHolds(){
+  const f = feed, box = $("holds");
+  if (!f || !("h" in f)) { box.innerHTML = '<div class="empty">Update the PC wallet + ST6 (1.2.29) to see holdings here.</div>'; return; }
+  const stale = (Date.now()/1000 - f.ts)/60 > STALE_MIN;
+  $("hh").textContent = f.hm ? `Holdings (${f.hm})` : "Holdings";
+  box.textContent = "";
+  if (!f.h.length) { const e = document.createElement("div"); e.className = "empty"; e.textContent = "Nothing held right now - ST6 buys when the trader it copies buys."; box.appendChild(e); return; }
+  for (const h of f.h) {
+    const [mint, name, set, cost, opened, sellAt, selling, tok, pcVal, pcPct] = h;
+    let val = null, pct = null, src = "";
+    if (tok && px[mint]) { val = tok * px[mint]; pct = (val / cost - 1) * 100; src = "live"; }
+    else if (pcVal != null) { val = pcVal; pct = pcPct; src = "at last PC update"; }
+    const d = document.createElement("div"); d.className = "hold";
+    const top = document.createElement("div"); top.className = "top";
+    const nm = document.createElement("span"); nm.className = "nm"; nm.textContent = `${name} · ${set}`;
+    const pc = document.createElement("span"); pc.className = "pc";
+    pc.textContent = pct == null ? "…" : `${pct >= 0 ? "+" : ""}${pct.toFixed(1)}%`;
+    pc.style.color = pct == null ? "var(--dim)" : pct >= BIG ? "var(--gold)" : pct >= 0 ? "var(--green)" : "var(--red)";
+    top.append(nm, pc);
+    const l1 = document.createElement("div"); l1.className = "small";
+    l1.textContent = val == null ? `paid ${cost.toFixed(4)} SOL · value: waiting for a price` : `paid ${cost.toFixed(4)} → now ≈${val.toFixed(4)} SOL (${val - cost >= 0 ? "+" : ""}${(val - cost).toFixed(4)}) · ${src}`;
+    const l2 = document.createElement("div"); l2.className = "small"; l2.style.color = "var(--dim)";
+    const held = Date.now()/1000 - opened/1000;
+    l2.textContent = selling ? `held ${fmtLeft(held)} · SELLING NOW` : sellAt ? `held ${fmtLeft(held)} · auto-sell in ${fmtLeft(sellAt/1000 - Date.now()/1000)}` : `held ${fmtLeft(held)}`;
+    d.append(top, l1, l2);
+    if (!sellKey) {
+      const n = document.createElement("div"); n.className = "small"; n.style.marginTop = "8px";
+      n.textContent = "To sell from this phone: on the PC wallet tap 'Phone sell setup' and scan the QR with this phone's camera.";
+      d.appendChild(n);
+    } else {
+      const b = document.createElement("button"); b.className = "sell";
+      const recent = sentAt[mint] && Date.now() - sentAt[mint] < 30000;
+      if (selling) { b.textContent = "SELLING…"; b.disabled = true; }
+      else if (recent) { b.textContent = "SELL SENT - waiting for the PC…"; b.disabled = true; }
+      else if (stale) { b.textContent = "PC offline - cannot sell"; b.disabled = true; }
+      else { b.textContent = "SELL ALL NOW"; b.addEventListener("click", () => askSell(mint, name, cost, val, pct)); }
+      d.appendChild(b);
+    }
+    box.appendChild(d);
+  }
+}
+let pending = null;
+function askSell(mint, name, cost, val, pct){
+  pending = mint;
+  $("m-txt").textContent = `Sell ALL of ${name}? Paid ${cost.toFixed(4)} SOL` + (val == null ? "." : `, now about ${val.toFixed(4)} SOL (${pct >= 0 ? "+" : ""}${pct.toFixed(1)}%).`) + " Your PC tells ST6 to sell it right away at the market price.";
+  $("modal").style.display = "flex";
+}
+$("m-no").addEventListener("click", () => { pending = null; $("modal").style.display = "none"; });
+$("m-yes").addEventListener("click", async () => {
+  const mint = pending; pending = null; $("modal").style.display = "none";
+  if (!mint || !sellKey) return;
+  try {
+    const ts = Date.now(), n = hex(crypto.getRandomValues(new Uint8Array(8)));
+    const body = JSON.stringify({ v: 1, mint, ts, n, sig: await signCmd(mint, ts, n) });
+    const r = await tfetch(`https://ntfy.sh/${await cmdTopic()}`, { method: "POST", body }, 10000);
+    if (!r.ok) throw new Error("ntfy HTTP " + r.status);
+    sentAt[mint] = Date.now();
+    diag.sell = "sent";
+  } catch(e) { diag.sell = `${e.name}: ${e.message}`; alertBox("Sell request NOT sent: " + e.message + ". Check the phone's internet and try again."); }
+  renderHolds();
+});
+function alertBox(t){ $("warn").style.display = "block"; $("warn").textContent = t; }
+window.__sts = { signCmd: (m, ts, n) => signCmd(m, ts, n), cmdTopic: () => cmdTopic() };   // used by the self-test only
+
 function celebrate(f){
   for (const tr of f.tr) {
     const k = tr.slice(0,3).join("|");
@@ -230,7 +341,11 @@ function celebrate(f){
 }
 async function tick(){
   if (!topic) return;
-  readFeed().then(f => { if (f) { feed = f; celebrate(f); } render(); showDiag(); });
+  readFeed().then(async f => {
+    if (f) { feed = f; celebrate(f); }
+    if (feed && feed.h && feed.h.length) await livePrices(feed.h.filter(h => h[7]).map(h => h[0]));
+    render(); showDiag();
+  });
   rpcBalance().then(b => { if (b != null) { chainBal = b; render(); } showDiag(); });
 }
 if (topic) { showApp(); tick(); } else showSetup();
