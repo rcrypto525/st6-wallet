@@ -158,7 +158,7 @@ let sellKey = store.get("sts_key") || "";
 let feed = null, chainBal = null, soundOn = false, actx = null;
 let seen = new Set(JSON.parse(store.get("sts_seen") || "[]"));
 let firstFeed = true;
-const diag = { feed: "not tried", rpc: "not tried", v: "v10", sell: "" };
+const diag = { feed: "not tried", rpc: "not tried", v: "v11", sell: "" };
 function showDiag(){ // shown only while the PC feed has a problem (the public balance lookup is optional: the PC sends the balance too)
   const e = document.getElementById("diag"); if (!e) return;
   e.textContent = diag.feed.startsWith("OK") ? "" : `check ${diag.v} · feed: ${diag.feed}`;
@@ -264,10 +264,10 @@ function render(){
   $("mode").textContent = live ? "LIVE · REAL MONEY" : "DRY-RUN · PAPER";
   $("mode").style.background = live ? "var(--red)" : "#D97706";
   const ok = f.alive && ageMin <= STALE_MIN;
-  $("alive").textContent = ok ? "● ST6 running" : (ageMin > STALE_MIN ? "● PC OFFLINE (no update)" : "● ST6 NOT RUNNING");
+  $("alive").textContent = ok ? "● ST6 running" : (ageMin > STALE_MIN ? "● no update from PC" : "● ST6 NOT RUNNING");
   $("alive").style.color = ok ? "var(--green)" : "var(--red)";
   $("warn").style.display = ok ? "none" : "block";
-  $("warn").textContent = ageMin > STALE_MIN ? `No update from your PC for ${Math.round(ageMin)} min. The PC, the wallet app or the internet may be off. The balance above is still live from the blockchain.` : "ST6 has stopped reporting - it is not trading. Check the PC.";
+  $("warn").textContent = ageMin > STALE_MIN ? `No update from your PC for ${Math.round(ageMin)} min - usually the free daily message limit (it resets 4 pm PT), sometimes the PC or its internet is off. The balance above is live from the blockchain. Holdings below may be out of date.` : "ST6 has stopped reporting - it is not trading. Check the PC.";
   renderPanel();
   $("sw").textContent = f.sw ? "Last auto switch: " + f.sw : "Last auto switch: none yet (AUTO-PICK checks every 10 min)";
   setStat("cur", f.stats.cur); setStat("all", f.stats.all); setStat("today", f.stats.today);
@@ -323,20 +323,23 @@ function renderHolds(){
   for (const h of f.h) {
     const [mint, name, set, cost, opened, sellAt, selling, tok, pcVal, pcPct] = h;
     let val = null, pct = null, src = "";
-    if (tok && px[mint]) { val = tok * px[mint]; pct = (val / cost - 1) * 100; src = "live"; }
+    // v11 (RD 12-11 12:34): with no PC update for 45+ min the coin may be sold already - never price an old holding as live
+    if (stale) { src = "stale"; }
+    else if (tok && px[mint]) { val = tok * px[mint]; pct = (val / cost - 1) * 100; src = "live"; }
     else if (pcVal != null) { val = pcVal; pct = pcPct; src = "at last PC update"; }
     const d = document.createElement("div"); d.className = "hold";
     const top = document.createElement("div"); top.className = "top";
     const nm = document.createElement("span"); nm.className = "nm"; nm.textContent = `${name} · ${set}`;
     const pc = document.createElement("span"); pc.className = "pc";
-    pc.textContent = pct == null ? "…" : `${pct >= 0 ? "+" : ""}${pct.toFixed(1)}%`;
+    pc.textContent = src === "stale" ? "?" : pct == null ? "…" : `${pct >= 0 ? "+" : ""}${pct.toFixed(1)}%`;
     pc.style.color = pct == null ? "var(--dim)" : pct >= BIG ? "var(--gold)" : pct >= 0 ? "var(--green)" : "var(--red)";
     top.append(nm, pc);
     const l1 = document.createElement("div"); l1.className = "small";
-    l1.textContent = val == null ? `paid ${cost.toFixed(4)} SOL · value: waiting for a price` : `paid ${cost.toFixed(4)} → now ≈${val.toFixed(4)} SOL (${val - cost >= 0 ? "+" : ""}${(val - cost).toFixed(4)}) · ${src}`;
+    const lastPc = new Date(f.ts * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    l1.textContent = src === "stale" ? `paid ${cost.toFixed(4)} SOL · last PC update ${lastPc} - ST6 may have SOLD it already (phone updates paused, check the PC)` : val == null ? `paid ${cost.toFixed(4)} SOL · value: waiting for a price` : `paid ${cost.toFixed(4)} → now ≈${val.toFixed(4)} SOL (${val - cost >= 0 ? "+" : ""}${(val - cost).toFixed(4)}) · ${src}`;
     const l2 = document.createElement("div"); l2.className = "small"; l2.style.color = "var(--dim)";
     const held = Date.now()/1000 - opened/1000;
-    l2.textContent = selling ? `held ${fmtLeft(held)} · SELLING NOW` : sellAt ? `held ${fmtLeft(held)} · auto-sell in ${fmtLeft(sellAt/1000 - Date.now()/1000)}` : `held ${fmtLeft(held)}`;
+    l2.textContent = src === "stale" ? "" : selling ? `held ${fmtLeft(held)} · SELLING NOW` : sellAt ? `held ${fmtLeft(held)} · auto-sell in ${fmtLeft(sellAt/1000 - Date.now()/1000)}` : `held ${fmtLeft(held)}`;
     d.append(top, l1, l2);
     if (!sellKey) {
       const n = document.createElement("div"); n.className = "small"; n.style.marginTop = "8px";
@@ -347,7 +350,7 @@ function renderHolds(){
       const recent = sentAt[mint] && Date.now() - sentAt[mint] < 30000;
       if (selling) { b.textContent = "SELLING…"; b.disabled = true; }
       else if (recent) { b.textContent = "SELL SENT - waiting for the PC…"; b.disabled = true; }
-      else if (stale) { b.textContent = "PC offline - cannot sell"; b.disabled = true; }
+      else if (stale) { b.textContent = "SELL ALL NOW (phone updates paused)"; b.addEventListener("click", () => askSell(mint, name, cost, null, null)); }   // v11: the request still reaches the PC
       else { b.textContent = "SELL ALL NOW"; b.addEventListener("click", () => askSell(mint, name, cost, val, pct)); }
       d.appendChild(b);
     }
@@ -465,10 +468,10 @@ function renderPanel(){
     optList(row.querySelector(".ss"), SIZE_OPTS.map(v => [v, v]), size);
     optList(row.querySelector(".se"), pn.ex.map(v => [v, v]), ex);
   });
-  const lock = !sellKey || stale;
+  const lock = !sellKey;   // v11: controls still send while phone updates are paused (the PC usually is online)
   for (const el of document.querySelectorAll("#pnl select, #pnl button")) el.disabled = lock;
   if (!sellKey && !cmdWait) pmsg("View only: to control ST6 from this phone, tap 'Phone sell setup' on the PC wallet and scan the QR.", "var(--dim)");
-  else if (stale && !cmdWait) pmsg("PC offline - the controls work again when the PC wallet is back.", "var(--red)");
+  else if (stale && !cmdWait) pmsg("No update from the PC for 45+ min (usually the free daily message limit). Requests still reach the PC, but its answer may not show here.", "var(--gold)");
 }
 function panelChanged(nick, c, v){
   pdirty = true; $("b-save").classList.add("dirty");
