@@ -56,6 +56,28 @@ body{padding:calc(env(safe-area-inset-top) + 14px) 14px calc(env(safe-area-inset
 #pop .t{font-size:22px;font-weight:800}
 #pop .d{font-size:17px;font-weight:700;color:var(--green);margin-top:6px}
 #pop .s{font-size:12px;color:var(--mid);margin-top:4px}
+/* v10 (RD 12-11): control panel - same as the desktop wallet v1.6 */
+.ptop{display:flex;align-items:center;gap:10px}
+.tg{width:52px;height:30px;border-radius:15px;border:0;position:relative;flex:none;background:#555;padding:0}
+.tg span{position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:12px;background:var(--ink);transition:left .15s}
+.tg.on{background:var(--green)}.tg.off{background:var(--red)}.tg.on span{left:25px}
+.pb{font-weight:700;font-size:15px}
+.pbtns{margin-left:auto;display:flex;flex-direction:column;gap:6px}
+.pbtns button{white-space:nowrap;font-size:12px;padding:7px 9px;border-radius:7px;background:none;border:1px solid #444;color:var(--ink)}
+.pbtns .redb{border-color:var(--red);color:var(--red)}
+.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.g3 label,.trsel label{font-size:11px;color:var(--dim);display:block}
+select{width:100%;margin-top:3px;font-size:14px;padding:8px 6px;border-radius:7px;border:1px solid #333;background:var(--bg);color:var(--ink);-webkit-appearance:none;appearance:none}
+select:disabled{opacity:.6}
+.cu{font-weight:700;font-size:15px;margin-top:9px}
+.trow{border-top:1px solid #262C35;padding:9px 0 4px;margin-top:8px}
+.tnm{font-weight:700;font-size:15px}
+.trsel{display:grid;grid-template-columns:1fr .7fr 2fr;gap:6px;margin-top:6px}
+.cl{font-size:12px;margin-top:2px}.cl.s{font-size:11px}
+.cg{color:var(--green)}.cr{color:var(--red)}.co{color:var(--gold)}.cd{color:var(--dim)}
+#b-save{margin-top:12px}
+#b-save.dirty{background:var(--gold);color:#111}
+#pmsg{min-height:16px;margin-top:6px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -76,10 +98,26 @@ body{padding:calc(env(safe-area-inset-top) + 14px) 14px calc(env(safe-area-inset
   <div class="row"><span id="usd">≈ $—</span><span id="day">today —</span></div>
   <div class="pills"><span class="pill" id="mode" style="background:#555">—</span><span id="alive" class="small" style="margin:0">● waiting for PC…</span></div>
   <div class="warn" id="warn"></div>
-  <div class="card">
-    <div class="strat" id="strat">Strategy: —</div>
-    <div class="small" id="comp">—</div>
-    <div class="small" id="sw" style="color:var(--dim)">—</div>
+  <div class="card" id="pnl">
+    <div class="ptop">
+      <button class="tg" id="tg" aria-label="ST6 trading on or off"><span></span></button>
+      <div><div class="pb" id="bot">ST6 trading: —</div><div class="small" id="bot2">waiting for the PC…</div></div>
+      <div class="pbtns"><button id="b-rs">⟳ Restart</button><button id="b-stop" class="redb">Stop + sell all</button></div>
+    </div>
+    <div class="g3">
+      <label>Base buy<select id="c-pct"></select></label>
+      <label>Daily loss cap<select id="c-cap"></select></label>
+      <div><div class="lab">Cap used today</div><div class="cu" id="capu">—</div></div>
+    </div>
+    <div id="trs"></div>
+    <div class="g3" style="border-top:1px solid #262C35;padding-top:8px">
+      <label>Max open<select id="c-mx"></select></label>
+      <label>Re-buy block<select id="c-rb"></select></label>
+      <label>Stop loss<select id="c-sl"></select></label>
+    </div>
+    <button class="btn" id="b-save">Save</button>
+    <div class="small" id="pmsg"></div>
+    <div class="small" id="sw" style="color:var(--dim);display:none">—</div>
   </div>
   <div class="grid">
     <div class="card"><div class="lab">Current strategy</div><div class="wr" id="s-cur">—</div><div class="small" id="p-cur">—</div></div>
@@ -96,8 +134,8 @@ body{padding:calc(env(safe-area-inset-top) + 14px) 14px calc(env(safe-area-inset
 </main>
 
 <div id="modal" role="dialog" aria-modal="true"><div class="box">
-  <div style="font-size:20px;font-weight:800">Sell ALL now?</div>
-  <div id="m-txt" style="margin-top:8px;font-size:15px;color:var(--mid)"></div>
+  <div style="font-size:20px;font-weight:800" id="m-title">Sell ALL now?</div>
+  <div id="m-txt" style="margin-top:8px;font-size:15px;color:var(--mid);white-space:pre-line"></div>
   <div class="row2"><button id="m-no" style="background:#333;color:#fff">Cancel</button><button id="m-yes" style="background:var(--red);color:#fff">SELL</button></div>
 </div></div>
 <div id="pop" role="alert"><div class="t" id="pop-t"></div><div class="d" id="pop-d"></div><div class="s" id="pop-s"></div></div>
@@ -106,7 +144,8 @@ body{padding:calc(env(safe-area-inset-top) + 14px) 14px calc(env(safe-area-inset
 {
 const BURNER = "84ys2H2syr9G4xLnnDJXTGXQNQ6weaSuoC44suaZ9xy5"; // public address only - never a key
 const RPCS = ["https://api.mainnet-beta.solana.com", "https://solana-rpc.publicnode.com"];
-const NICE = 30, BIG = 50, STALE_MIN = 45; // v8 (12-06): the PC sends a heartbeat every 30 min (ntfy free daily limit)
+const NICE = 30, BIG = 50, LIVE_SOUND = 2, STALE_MIN = 45; // v10: LIVE wins +2..49% = NICE WIN, +50% up = BIG WIN (as the PC wallet v1.6d)
+const SOUNDS = { nice: "nice_win.wav", big: "epic_win_cash.wav" }; const sbuf = {}; // v8 (12-06): the PC sends a heartbeat every 30 min (ntfy free daily limit)
 const $ = id => document.getElementById(id);
 const store = { get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } },
                 set(k,v){ try { localStorage.setItem(k,v); } catch(e){} } };
@@ -119,7 +158,7 @@ let sellKey = store.get("sts_key") || "";
 let feed = null, chainBal = null, soundOn = false, actx = null;
 let seen = new Set(JSON.parse(store.get("sts_seen") || "[]"));
 let firstFeed = true;
-const diag = { feed: "not tried", rpc: "not tried", v: "v6", sell: "" };
+const diag = { feed: "not tried", rpc: "not tried", v: "v10", sell: "" };
 function showDiag(){ // shown only while the PC feed has a problem (the public balance lookup is optional: the PC sends the balance too)
   const e = document.getElementById("diag"); if (!e) return;
   e.textContent = diag.feed.startsWith("OK") ? "" : `check ${diag.v} · feed: ${diag.feed}`;
@@ -136,12 +175,20 @@ $("topic").addEventListener("input", () => $("serr").textContent = "");
 $("reset").addEventListener("click", showSetup);
 $("snd").addEventListener("click", () => {
   soundOn = !soundOn;
-  if (soundOn) { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); tune(false); } catch(e){ soundOn = false; } }
+  if (soundOn) { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); loadSounds().then(() => tune(false)); } catch(e){ soundOn = false; } }
   $("snd").textContent = soundOn ? "🔊 sounds on" : "🔇 sounds off";
 });
 
+async function loadSounds(){   // v10: the same NICE WIN / EPIC WIN sounds as the PC wallet
+  for (const k in SOUNDS) {
+    if (sbuf[k]) continue;
+    try { const r = await fetch(SOUNDS[k]); sbuf[k] = await actx.decodeAudioData(await r.arrayBuffer()); } catch(e) {}
+  }
+}
 function tune(big){
   if (!soundOn || !actx) return;
+  const b = sbuf[big ? "big" : "nice"];
+  if (b) { const src = actx.createBufferSource(); src.buffer = b; src.connect(actx.destination); src.start(); return; }
   const notes = big ? [[523,.12],[659,.12],[784,.12],[1047,.35],[784,.12],[1047,.5],[1319,.6]] : [[523,.11],[523,.11],[523,.11],[698,.35],[587,.12],[698,.45]];
   let t = actx.currentTime + 0.05;
   for (const [f,d] of notes) {
@@ -155,7 +202,7 @@ let popTimer = null;
 function popup(tr){
   const big = tr[4] >= BIG;
   $("pop").className = big ? "bigp" : "";
-  $("pop-t").textContent = big ? "🏆 BIG WIN 🏆" : "✅ NICE WIN";
+  $("pop-t").textContent = big ? "🏆 BIG WIN 🏆" : tr[4] >= LIVE_SOUND ? "✅ NICE WIN" : "✅ WIN";
   $("pop-t").style.color = big ? "var(--gold)" : "var(--green)";
   $("pop-d").textContent = `${tr[1]}   ${tr[4] >= 0 ? "+" : ""}${tr[4]}%   ${tr[3] >= 0 ? "+" : ""}${tr[3].toFixed(4)} SOL`;
   $("pop-s").textContent = `${tr[2]} · ${tr[0].slice(6)}`;
@@ -221,8 +268,7 @@ function render(){
   $("alive").style.color = ok ? "var(--green)" : "var(--red)";
   $("warn").style.display = ok ? "none" : "block";
   $("warn").textContent = ageMin > STALE_MIN ? `No update from your PC for ${Math.round(ageMin)} min. The PC, the wallet app or the internet may be off. The balance above is still live from the blockchain.` : "ST6 has stopped reporting - it is not trading. Check the PC.";
-  $("strat").textContent = "Strategy: " + (f.follow || "—");
-  $("comp").textContent = f.bank != null ? `Compounding ON · bank ${f.bank.toFixed(4)} SOL → buy ${f.buy.toFixed(4)} SOL` : "Compounding off (fixed buy size)";
+  renderPanel();
   $("sw").textContent = f.sw ? "Last auto switch: " + f.sw : "Last auto switch: none yet (AUTO-PICK checks every 10 min)";
   setStat("cur", f.stats.cur); setStat("all", f.stats.all); setStat("today", f.stats.today);
   renderHolds();
@@ -235,7 +281,7 @@ function render(){
     const l = document.createElement("span"); l.className = "l"; l.textContent = `${tr[0].slice(6)}  ${tr[1]}  · ${tr[2]}`;
     const r = document.createElement("span"); r.className = "r"; r.textContent = `${fmt(tr[3],4)} · ${fmt(tr[4],0)}%`;
     d.append(l, r);
-    if (tr[4] >= NICE) d.addEventListener("click", () => popup(tr));
+    if (tr[3] > 0) d.addEventListener("click", () => popup(tr));   // v10: tap any win to hear it again
     box.appendChild(d);
   }
   $("upd").textContent = `updated ${ageMin < 1 ? "just now" : Math.round(ageMin) + " min ago"}`;
@@ -308,14 +354,22 @@ function renderHolds(){
     box.appendChild(d);
   }
 }
-let pending = null;
+let pending = null, confirmFn = null;
+function askConfirm(title, text, yes, color, fn){   // v10: one confirm box for every phone action
+  pending = null; confirmFn = fn;
+  $("m-title").textContent = title; $("m-txt").textContent = text;
+  $("m-yes").textContent = yes; $("m-yes").style.background = color;
+  $("modal").style.display = "flex";
+}
 function askSell(mint, name, cost, val, pct){
+  confirmFn = null; $("m-title").textContent = "Sell ALL now?"; $("m-yes").textContent = "SELL"; $("m-yes").style.background = "var(--red)";
   pending = mint;
   $("m-txt").textContent = `Sell ALL of ${name}? Paid ${cost.toFixed(4)} SOL` + (val == null ? "." : `, now about ${val.toFixed(4)} SOL (${pct >= 0 ? "+" : ""}${pct.toFixed(1)}%).`) + " Your PC tells ST6 to sell it right away at the market price.";
   $("modal").style.display = "flex";
 }
-$("m-no").addEventListener("click", () => { pending = null; $("modal").style.display = "none"; });
+$("m-no").addEventListener("click", () => { pending = null; confirmFn = null; $("modal").style.display = "none"; });
 $("m-yes").addEventListener("click", async () => {
+  if (confirmFn) { const fn = confirmFn; confirmFn = null; $("modal").style.display = "none"; fn(); return; }
   const mint = pending; pending = null; $("modal").style.display = "none";
   if (!mint || !sellKey) return;
   try {
@@ -329,12 +383,140 @@ $("m-yes").addEventListener("click", async () => {
   renderHolds();
 });
 function alertBox(t){ $("warn").style.display = "block"; $("warn").textContent = t; }
+
+// ---------------------------------------------------------------- v10 control panel (same as the PC wallet v1.6)
+const POS_OPTS = ["Main", "2nd", "Paper", "Off"], SIZE_OPTS = ["½", "¾", "Full"];
+const PCT_OPTS = [10, 15, 20, 25, 30], CAP_OPTS = [1, 1.6, 2, 3], MAX_OPTS = [2, 3, 4, 5], RB_OPTS = [0, 10, 30, 60], SL_OPTS = [30, 40, 50, 60];
+let pdirty = false, cmdWait = null, fastUntil = 0;
+async function signCmd2(k, p, ts, n){
+  const key = await crypto.subtle.importKey("raw", unhex(sellKey), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return hex(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`v2|${k}|${p}|${ts}|${n}`)));
+}
+function pmsg(t, col){ $("pmsg").textContent = t; $("pmsg").style.color = col || "var(--gold)"; }
+async function sendCmd(k, p, what){
+  if (!sellKey) { pmsg("To control ST6 from this phone: on the PC wallet tap 'Phone sell setup' and scan the QR with this phone.", "var(--red)"); return; }
+  try {
+    const ts = Date.now(), n = hex(crypto.getRandomValues(new Uint8Array(8)));
+    const body = JSON.stringify({ v: 2, k, p, ts, n, sig: await signCmd2(k, p, ts, n) });
+    const r = await tfetch(`https://ntfy.sh/${await cmdTopic()}`, { method: "POST", body }, 10000);
+    if (!r.ok) throw new Error("ntfy HTTP " + r.status);
+    cmdWait = { n, what, t: Date.now() }; fastUntil = Date.now() + 150000;   // read the PC's answer every 20 s for 2.5 min
+    pmsg(`${what}: sent · waiting for the PC to confirm (up to ~1 min)…`);
+    setTimeout(() => tick(true), 15000);
+  } catch(e) { pmsg(`${what} NOT sent: ${e.message}. Check the phone's internet and try again.`, "var(--red)"); }
+}
+function checkAck(f){
+  if (!cmdWait || !f.ack || f.ack.n !== cmdWait.n) {
+    if (cmdWait && Date.now() - cmdWait.t > 150000) { pmsg(`${cmdWait.what}: no answer from the PC. Is the wallet open on the PC? Nothing may have changed.`, "var(--red)"); cmdWait = null; }
+    return;
+  }
+  pmsg(`PC: ${f.ack.msg}`, f.ack.ok ? "var(--green)" : "var(--red)");
+  if (f.ack.ok && cmdWait.what === "Save") { pdirty = false; $("b-save").classList.remove("dirty"); }
+  cmdWait = null;
+  setTimeout(() => { if (!cmdWait) pmsg(""); }, 30000);
+}
+const optList = (sel, vals, cur) => {   // [value, label] pairs; keeps the selection if the user is editing
+  const keep = pdirty ? sel.value : String(cur);
+  sel.textContent = "";
+  for (const [v, l] of vals) { const o = document.createElement("option"); o.value = String(v); o.textContent = l; sel.appendChild(o); }
+  sel.value = keep;
+  if (sel.value !== keep) { const o = document.createElement("option"); o.value = keep; o.textContent = keep; sel.appendChild(o); sel.value = keep; }
+};
+function cline(el, parts){ el.textContent = ""; for (const [t, c] of parts) { const s = document.createElement("span"); s.className = c; s.textContent = t; el.appendChild(s); } }
+function renderPanel(){
+  const pn = feed && feed.pn;
+  const stale = !feed || (Date.now()/1000 - feed.ts)/60 > STALE_MIN;
+  if (!pn) { $("bot").textContent = "ST6 trading: —"; $("bot2").textContent = "Update the PC wallet to v1.6e to see the controls here."; return; }
+  const bank = feed.bank, buy = bank != null ? bank * pn.pct / 100 : null;
+  const cap = bank != null ? buy * pn.cap : 0;
+  const capped = cap > 0 && pn.real >= cap;
+  const tg = $("tg"); tg.className = "tg " + (pn.on && !pn.kill ? "on" : "off");
+  if (pn.kill) { $("bot").textContent = "ST6 trading: STOPPED"; $("bot2").textContent = "Kill switch on · all coins sold · no buys"; $("b-stop").textContent = "Clear stop"; }
+  else {
+    $("b-stop").textContent = "Stop + sell all";
+    $("bot").textContent = "ST6 trading: " + (pn.on ? "ON" : "OFF");
+    $("bot2").textContent = !pn.on ? "No new buys · open coins still sell" : capped ? "Cap reached · no buys until midnight" : "Buying · open coins keep their exits";
+  }
+  $("bot").style.color = pn.kill || !pn.on ? "var(--red)" : "var(--ink)";
+  optList($("c-pct"), PCT_OPTS.map(p => [p, bank != null ? `${p}% · ${(bank * p / 100).toFixed(3)}` : `${p}%`]), pn.pct);
+  optList($("c-cap"), [...CAP_OPTS.map(m => [m, buy != null ? `${m}x · ${(buy * m).toFixed(3)}` : `${m}x`]), [0, "off"]], pn.cap);
+  $("capu").textContent = cap > 0 ? `${fmt(-pn.real, 3)} / ${cap.toFixed(3)}` : `${fmt(-pn.real, 3)} / no cap`;
+  $("capu").style.color = pn.real > 0 ? "var(--red)" : "var(--green)";
+  optList($("c-mx"), MAX_OPTS.map(v => [v, String(v)]), pn.mx);
+  optList($("c-rb"), RB_OPTS.map(v => [v, v ? `${v} min` : "off"]), pn.rb);
+  optList($("c-sl"), SL_OPTS.map(v => [v, `−${v}%`]), pn.sl);
+  const box = $("trs");
+  const ids = pn.t.map(r => r[0]).join("|");
+  if (box.dataset.ids !== ids) { box.textContent = ""; box.dataset.ids = ids; }
+  pn.t.forEach(([nick, pos, size, ex, rec, rc, all, today]) => {
+    let row = box.querySelector(`[data-n="${CSS.escape(nick)}"]`);
+    if (!row) {
+      row = document.createElement("div"); row.className = "trow"; row.dataset.n = nick;
+      row.innerHTML = '<div class="tnm"></div><div class="cl rec"></div><div class="cl tod"></div><div class="cl s all"></div>' +
+        '<div class="trsel"><label>Position<select class="sp"></select></label><label>Size<select class="ss"></select></label><label>Rule set (proven)<select class="se"></select></label></div>';
+      row.querySelector(".tnm").textContent = nick;
+      for (const c of ["sp", "ss", "se"]) row.querySelector("." + c).addEventListener("change", e => panelChanged(nick, c, e.target.value));
+      box.appendChild(row);
+    }
+    const rl = row.querySelector(".rec"); rl.textContent = rec; rl.className = "cl rec c" + rc;
+    cline(row.querySelector(".tod"), (today[0] || today[1]) ? [["Today ", "cd"], [`${today[0]}W`, "cg"], [" · ", "cd"], [`${today[1]}L`, "cr"], [" · ", "cd"], [fmt(today[2], 3), today[2] > 0 ? "cg" : today[2] < 0 ? "cr" : "cd"]] : [["Today: no trades yet", "cd"]]);
+    cline(row.querySelector(".all"), all ? [[`${all[0]} W`, "cg"], [" · ", "cd"], [`${all[1]} L`, "cr"], [`  (${all[2]}%) ${all[3]}`, "cd"]] : []);
+    optList(row.querySelector(".sp"), POS_OPTS.map(v => [v, v]), pos);
+    optList(row.querySelector(".ss"), SIZE_OPTS.map(v => [v, v]), size);
+    optList(row.querySelector(".se"), pn.ex.map(v => [v, v]), ex);
+  });
+  const lock = !sellKey || stale;
+  for (const el of document.querySelectorAll("#pnl select, #pnl button")) el.disabled = lock;
+  if (!sellKey && !cmdWait) pmsg("View only: to control ST6 from this phone, tap 'Phone sell setup' on the PC wallet and scan the QR.", "var(--dim)");
+  else if (stale && !cmdWait) pmsg("PC offline - the controls work again when the PC wallet is back.", "var(--red)");
+}
+function panelChanged(nick, c, v){
+  pdirty = true; $("b-save").classList.add("dirty");
+  pmsg("Changes not saved yet - press Save");
+  // the 2nd traders share ONE rule set in ST6: changing one 2nd trader's rule set changes all 2nd traders
+  if (nick && c === "se") {
+    const me = $("trs").querySelector(`[data-n="${CSS.escape(nick)}"]`);
+    if (me.querySelector(".sp").value === "2nd")
+      for (const r of $("trs").querySelectorAll(".trow")) if (r.querySelector(".sp").value === "2nd") r.querySelector(".se").value = v;
+  }
+}
+for (const id of ["c-pct", "c-cap", "c-mx", "c-rb", "c-sl"]) $(id).addEventListener("change", () => panelChanged());
+$("b-save").addEventListener("click", () => {
+  const t = {}, mains = [], co = [];
+  for (const r of $("trs").querySelectorAll(".trow")) {
+    const v = [r.querySelector(".sp").value, r.querySelector(".ss").value, r.querySelector(".se").value];
+    t[r.dataset.n] = v; if (v[0] === "Main") mains.push(r.dataset.n); if (v[0] === "2nd") co.push(r.dataset.n);
+  }
+  if (mains.length !== 1) { pmsg("Pick exactly ONE Main trader", "var(--red)"); return; }
+  const q = { t, pct: +$("c-pct").value, cap: +$("c-cap").value, mx: +$("c-mx").value, rb: +$("c-rb").value, sl: +$("c-sl").value };
+  const sel = id => $(id).options[$(id).selectedIndex].textContent;
+  askConfirm("Save settings?",
+    `Main: ${mains[0]} (${t[mains[0]][2]})\n2nd: ${co.join(", ") || "none"}${co.length ? " (" + t[co[0]][2] + ")" : ""}\n` +
+    `Base buy ${sel("c-pct")} · cap ${sel("c-cap")} · max open ${q.mx} · re-buy ${sel("c-rb")} · stop ${sel("c-sl")}\n\nSave and restart ST6 (~15 s)?`,
+    "SAVE", "var(--forest)", () => sendCmd("save", JSON.stringify(q), "Save"));
+});
+$("tg").addEventListener("click", () => {
+  const pn = feed && feed.pn; if (!pn) return;
+  if (pn.kill) { pmsg("The kill switch is on - press 'Clear stop' first", "var(--gold)"); return; }
+  const off = pn.on;
+  askConfirm(off ? "Turn ST6 trading OFF?" : "Turn ST6 trading ON?",
+    off ? "No new buys. Coins it holds still sell on their own rules. ST6 restarts (~15 s)." : "ST6 restarts (~15 s) and buys again.",
+    off ? "TURN OFF" : "TURN ON", off ? "var(--red)" : "var(--forest)", () => sendCmd("bot", off ? "off" : "on", off ? "Trading OFF" : "Trading ON"));
+});
+$("b-rs").addEventListener("click", () => askConfirm("Restart ST6 now?", "About 15 s. Coins it holds keep their exits.", "RESTART", "var(--blue)", () => sendCmd("restart", "", "Restart")));
+$("b-stop").addEventListener("click", () => {
+  const pn = feed && feed.pn; if (!pn) return;
+  if (pn.kill) askConfirm("Clear the kill switch?", "ST6 may buy again.", "CLEAR STOP", "var(--forest)", () => sendCmd("clearstop", "", "Clear stop"));
+  else askConfirm("STOP + SELL ALL?", "ST6 stops buying and sells EVERY coin it holds now.", "STOP + SELL ALL", "var(--red)", () => sendCmd("stop", "", "Stop + sell all"));
+});
 window.__sts = { signCmd: (m, ts, n) => signCmd(m, ts, n), cmdTopic: () => cmdTopic() };   // used by the self-test only
 
 function celebrate(f){
   for (const tr of f.tr) {
     const k = tr.slice(0,3).join("|");
-    if (!seen.has(k)) { seen.add(k); if (!firstFeed && tr[4] >= NICE) popup(tr); }
+    // v10: LIVE = every win of +2% and up sounds (as the PC); paper = +30% and up
+    const due = f.mode === "LIVE" ? (tr[3] > 0 && tr[4] >= LIVE_SOUND) : tr[4] >= NICE;
+    if (!seen.has(k)) { seen.add(k); if (!firstFeed && due) popup(tr); }
   }
   firstFeed = false;
   store.set("sts_seen", JSON.stringify([...seen].slice(-200)));
@@ -342,10 +524,10 @@ function celebrate(f){
 let lastFeedT = 0; // v9 (12-06): ask ntfy for the PC feed at most once a minute (2 phones on home Wi-Fi share the PC's ntfy allowance)
 async function tick(force){
   if (!topic) return;
-  const feedDue = force || Date.now() - lastFeedT >= 60000;
+  const feedDue = force || Date.now() - lastFeedT >= (Date.now() < fastUntil ? 20000 : 60000);   // v10: faster only while a phone request waits for the PC
   if (feedDue) lastFeedT = Date.now();
   (feedDue ? readFeed() : Promise.resolve(null)).then(async f => {
-    if (f) { feed = f; celebrate(f); }
+    if (f) { feed = f; celebrate(f); checkAck(f); }
     if (feed && feed.h && feed.h.length) await livePrices(feed.h.filter(h => h[7]).map(h => h[0]));
     render(); showDiag();
   });
