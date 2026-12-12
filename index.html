@@ -76,6 +76,7 @@ select:disabled{opacity:.6}
 .cl{font-size:12px;margin-top:2px}.cl.s{font-size:11px}
 .cg{color:var(--green)}.cr{color:var(--red)}.co{color:var(--gold)}.cd{color:var(--dim)}
 #b-save{margin-top:12px}
+.capb{margin-top:4px;font-size:11px;padding:4px 7px;border-radius:6px;background:none;border:1px solid var(--gold);color:var(--gold)}
 #b-save.dirty{background:var(--gold);color:#111}
 #pmsg{min-height:16px;margin-top:6px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -107,7 +108,7 @@ select:disabled{opacity:.6}
     <div class="g3">
       <label>Base buy<select id="c-pct"></select></label>
       <label>Daily loss cap<select id="c-cap"></select></label>
-      <div><div class="lab">Cap used today</div><div class="cu" id="capu">—</div></div>
+      <div><div class="lab">Cap used today</div><div class="cu" id="capu">—</div><button id="b-cap" class="capb">↺ Reset cap</button></div>
     </div>
     <div id="trs"></div>
     <div class="g3" style="border-top:1px solid #262C35;padding-top:8px">
@@ -158,7 +159,7 @@ let sellKey = store.get("sts_key") || "";
 let feed = null, chainBal = null, soundOn = false, actx = null;
 let seen = new Set(JSON.parse(store.get("sts_seen") || "[]"));
 let firstFeed = true;
-const diag = { feed: "not tried", rpc: "not tried", v: "v13", sell: "" };
+const diag = { feed: "not tried", rpc: "not tried", v: "v14", sell: "" };
 function showDiag(){ // shown only while the PC feed has a problem (the public balance lookup is optional: the PC sends the balance too)
   const e = document.getElementById("diag"); if (!e) return;
   e.textContent = diag.feed.startsWith("OK") ? "" : `check ${diag.v} · feed: ${diag.feed}`;
@@ -509,7 +510,8 @@ $("tg").addEventListener("click", () => {
     off ? "No new buys. Coins it holds still sell on their own rules. ST6 restarts (~15 s)." : "ST6 restarts (~15 s) and buys again.",
     off ? "TURN OFF" : "TURN ON", off ? "var(--red)" : "var(--forest)", () => sendCmd("bot", off ? "off" : "on", off ? "Trading OFF" : "Trading ON"));
 });
-$("b-rs").addEventListener("click", () => sendCmd("restart", "", "Restart"));   // v12: no confirm box
+$("b-rs").addEventListener("click", () => sendCmd("restart", "", "Restart"));
+$("b-cap").addEventListener("click", () => sendCmd("resetcap", "", "Reset cap"));   // v14 (RD 12-11 21:16): daily loss cap back to 0, any time   // v12: no confirm box
 $("b-stop").addEventListener("click", () => {
   const pn = feed && feed.pn; if (!pn) return;
   if (pn.kill) askConfirm("Clear the kill switch?", "ST6 may buy again.", "CLEAR STOP", "var(--forest)", () => sendCmd("clearstop", "", "Clear stop"));
