@@ -158,7 +158,7 @@ let sellKey = store.get("sts_key") || "";
 let feed = null, chainBal = null, soundOn = false, actx = null;
 let seen = new Set(JSON.parse(store.get("sts_seen") || "[]"));
 let firstFeed = true;
-const diag = { feed: "not tried", rpc: "not tried", v: "v12", sell: "" };
+const diag = { feed: "not tried", rpc: "not tried", v: "v13", sell: "" };
 function showDiag(){ // shown only while the PC feed has a problem (the public balance lookup is optional: the PC sends the balance too)
   const e = document.getElementById("diag"); if (!e) return;
   e.textContent = diag.feed.startsWith("OK") ? "" : `check ${diag.v} · feed: ${diag.feed}`;
@@ -390,7 +390,7 @@ function alertBox(t){ $("warn").style.display = "block"; $("warn").textContent =
 
 // ---------------------------------------------------------------- v10 control panel (same as the PC wallet v1.6)
 const POS_OPTS = ["Main", "2nd", "Paper", "Off"], SIZE_OPTS = ["½", "¾", "Full"];
-const PCT_OPTS = [10, 15, 20, 25, 30], CAP_OPTS = [1, 1.6, 2, 3], MAX_OPTS = [2, 3, 4, 5], RB_OPTS = [0, 10, 30, 60], SL_OPTS = [30, 40, 50, 60];
+const PCT_OPTS = [10, 15, 20, 25, 30], CAP_OPTS = [1, 1.6, 2, 3], MAX_OPTS = [2, 3, 4, 5], RB_OPTS = [0, 10, 30, 60], SL_OPTS = [20, 25, 30, 40, 50, 60];
 let pdirty = false, cmdWait = null, fastUntil = 0;
 async function signCmd2(k, p, ts, n){
   const key = await crypto.subtle.importKey("raw", unhex(sellKey), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
