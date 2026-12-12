@@ -22,7 +22,7 @@ body{padding:calc(env(safe-area-inset-top) + 14px) 14px calc(env(safe-area-inset
 .card{background:var(--card);border-radius:12px;padding:12px;margin-bottom:10px}
 .strat{color:var(--blue);font-weight:700;font-size:16px}
 .small{font-size:12px;color:var(--mid);margin-top:3px}
-.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:10px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:10px}
 .grid .card{margin:0;padding:10px}
 .lab{font-size:11px;color:var(--dim)}
 .wr{font-weight:700;font-size:20px}
@@ -122,6 +122,7 @@ select:disabled{opacity:.6}
   </div>
   <div class="grid">
     <div class="card"><div class="lab">New setup (since reset)</div><div class="wr" id="s-cur">—</div><div class="small" id="p-cur">—</div></div>
+    <div class="card"><div class="lab">Current strategy</div><div class="wr" id="s-strat">—</div><div class="small" id="p-strat">—</div></div>
     <div class="card"><div class="lab">Overall</div><div class="wr" id="s-all">—</div><div class="small" id="p-all">—</div></div>
     <div class="card"><div class="lab">Today</div><div class="wr" id="s-today">—</div><div class="small" id="p-today">—</div></div>
   </div>
@@ -159,7 +160,7 @@ let sellKey = store.get("sts_key") || "";
 let feed = null, chainBal = null, soundOn = false, actx = null;
 let seen = new Set(JSON.parse(store.get("sts_seen") || "[]"));
 let firstFeed = true;
-const diag = { feed: "not tried", rpc: "not tried", v: "v15", sell: "" };
+const diag = { feed: "not tried", rpc: "not tried", v: "v16", sell: "" };
 function showDiag(){ // shown only while the PC feed has a problem (the public balance lookup is optional: the PC sends the balance too)
   const e = document.getElementById("diag"); if (!e) return;
   e.textContent = diag.feed.startsWith("OK") ? "" : `check ${diag.v} · feed: ${diag.feed}`;
@@ -271,7 +272,7 @@ function render(){
   $("warn").textContent = ageMin > STALE_MIN ? `No update from your PC for ${Math.round(ageMin)} min - usually the free daily message limit (it resets 4 pm PT), sometimes the PC or its internet is off. The balance above is live from the blockchain. Holdings below may be out of date.` : "ST6 has stopped reporting - it is not trading. Check the PC.";
   renderPanel();
   $("sw").textContent = f.sw ? "Last auto switch: " + f.sw : "Last auto switch: none yet (AUTO-PICK checks every 10 min)";
-  setStat("cur", f.stats.cur); setStat("all", f.stats.all); setStat("today", f.stats.today);
+  setStat("cur", f.stats.cur); setStat("strat", f.stats.strat); setStat("all", f.stats.all); setStat("today", f.stats.today);
   renderHolds();
   $("trh").textContent = live ? "Live trades" : "Paper trades (WIN-5H / WIN-5H-MA)";
   const box = $("trades"); box.textContent = "";
