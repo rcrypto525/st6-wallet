@@ -121,7 +121,7 @@ select:disabled{opacity:.6}
     <div class="small" id="sw" style="color:var(--dim);display:none">—</div>
   </div>
   <div class="grid">
-    <div class="card"><div class="lab">Current strategy</div><div class="wr" id="s-cur">—</div><div class="small" id="p-cur">—</div></div>
+    <div class="card"><div class="lab">New setup (since reset)</div><div class="wr" id="s-cur">—</div><div class="small" id="p-cur">—</div></div>
     <div class="card"><div class="lab">Overall</div><div class="wr" id="s-all">—</div><div class="small" id="p-all">—</div></div>
     <div class="card"><div class="lab">Today</div><div class="wr" id="s-today">—</div><div class="small" id="p-today">—</div></div>
   </div>
@@ -159,7 +159,7 @@ let sellKey = store.get("sts_key") || "";
 let feed = null, chainBal = null, soundOn = false, actx = null;
 let seen = new Set(JSON.parse(store.get("sts_seen") || "[]"));
 let firstFeed = true;
-const diag = { feed: "not tried", rpc: "not tried", v: "v14", sell: "" };
+const diag = { feed: "not tried", rpc: "not tried", v: "v15", sell: "" };
 function showDiag(){ // shown only while the PC feed has a problem (the public balance lookup is optional: the PC sends the balance too)
   const e = document.getElementById("diag"); if (!e) return;
   e.textContent = diag.feed.startsWith("OK") ? "" : `check ${diag.v} · feed: ${diag.feed}`;
