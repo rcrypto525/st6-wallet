@@ -161,7 +161,7 @@ let sellKey = store.get("sts_key") || "";
 let feed = null, chainBal = null, soundOn = false, actx = null;
 let seen = new Set(JSON.parse(store.get("sts_seen") || "[]"));
 let firstFeed = true;
-const diag = { feed: "not tried", rpc: "not tried", v: "v20", sell: "", live: "" };
+const diag = { feed: "not tried", rpc: "not tried", v: "v21", sell: "", live: "" };
 function showDiag(){ // shown only while the PC feed has a problem (the public balance lookup is optional: the PC sends the balance too)
   const e = document.getElementById("diag"); if (!e) return;
   e.textContent = diag.feed.startsWith("OK") ? (esOK || !topic ? "" : `${diag.v} · live link: ${diag.live || "starting"} (checking every 15 s meanwhile)`) : `check ${diag.v} · feed: ${diag.feed}`;
@@ -203,7 +203,7 @@ async function loadSounds(){   // v10: the same NICE WIN / EPIC WIN sounds as th
     try { const r = await fetch(SOUNDS[k]); sbuf[k] = await actx.decodeAudioData(await r.arrayBuffer()); } catch(e) {}
   }
 }
-function lossSound(){ if (!soundOn || !actx || !sbuf.loss) return; const src = actx.createBufferSource(); src.buffer = sbuf.loss; src.connect(actx.destination); src.start(); }
+function lossSound(){ (window.__played = window.__played || []).push('loss'); if (!soundOn || !actx || !sbuf.loss) return; const src = actx.createBufferSource(); src.buffer = sbuf.loss; src.connect(actx.destination); src.start(); }
 function tune(big){
   if (!soundOn || !actx) return;
   const b = sbuf[big ? "big" : "nice"];
@@ -218,7 +218,7 @@ function tune(big){
   }
 }
 let popTimer = null;
-function popup(tr){
+function popup(tr){ (window.__played = window.__played || []).push('win');
   const big = tr[4] >= BIG;
   $("pop").className = big ? "bigp" : "";
   $("pop-t").textContent = big ? "🏆 BIG WIN 🏆" : tr[4] >= LIVE_SOUND ? "✅ NICE WIN" : "✅ WIN";
@@ -263,8 +263,9 @@ function alertToTr(ev){   // v20: one ntfy alert -> one trade row (shared by the
 // trades only once a minute and played sounds only then. Now the app keeps ONE live connection to the PC's alert topic
 // (ntfy SSE): every trade the PC sends appears and sounds within a second, while the app is open on screen.
 let es = null, esOK = false, lastAlertPoll = 0;
+const tkey = tr => `${tr[0]}|${tr[1]}|${tr[2]}|${tr[3].toFixed(4)}`;   // v21 (RD 12-12 11:41): a win and a loss of the same coin in the same minute are 2 sells = 2 sounds
 function tradeSound(tr){   // same rules as the PC wallet: win +2%..49% NICE, +50% BIG, any loss = piano, tiny win = no sound
-  const k = tr.slice(0,3).join("|");
+  const k = tkey(tr);
   if (seen.has(k)) return;
   seen.add(k); store.set("sts_seen", JSON.stringify([...seen].slice(-200)));
   if (tr[3] > 0 && tr[4] >= LIVE_SOUND) popup(tr); else if (tr[3] < 0) lossSound();
@@ -598,12 +599,12 @@ $("b-stop").addEventListener("click", () => {
   if (pn.kill) askConfirm("Clear the kill switch?", "ST6 may buy again.", "CLEAR STOP", "var(--forest)", () => sendCmd("clearstop", "", "Clear stop"));
   else askConfirm("STOP + SELL ALL?", "ST6 stops buying and sells EVERY coin it holds now.", "STOP + SELL ALL", "var(--red)", () => sendCmd("stop", "", "Stop + sell all"));
 });
-window.__sts = { signCmd: (m, ts, n) => signCmd(m, ts, n), cmdTopic: () => cmdTopic(), liveMsg: d => es && es.onmessage({ data: d }), st: () => ({ es: !!es, alerts: alertTr.length, soundOn, sb: Object.keys(sbuf) }) };   // v20 self-test hooks   // used by the self-test only
+window.__sts = { signCmd: (m, ts, n) => signCmd(m, ts, n), cmdTopic: () => cmdTopic(), liveMsg: d => es && es.onmessage({ data: d }), st: () => ({ es: !!es, alerts: alertTr.length, soundOn, sb: Object.keys(sbuf), seen: seen.size, played: window.__played || [] }) };   // v20 self-test hooks   // used by the self-test only
 
 function celebrate(f){
   let played = false;   // v20: one sound per catch-up
   for (const tr of mergedTr(f)) {
-    const k = tr.slice(0,3).join("|");
+    const k = tkey(tr);   // v21
     // v10: LIVE = every win of +2% and up sounds (as the PC); paper = +30% and up
     const due = f.mode === "LIVE" ? (tr[3] > 0 && tr[4] >= LIVE_SOUND) : tr[4] >= NICE;
     if (!seen.has(k)) { seen.add(k); if (!firstFeed && !played && due) { popup(tr); played = true; } else if (!firstFeed && !played && f.mode === "LIVE" && tr[3] < 0) { lossSound(); played = true; } }
