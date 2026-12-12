@@ -147,7 +147,8 @@ select:disabled{opacity:.6}
 const BURNER = "84ys2H2syr9G4xLnnDJXTGXQNQ6weaSuoC44suaZ9xy5"; // public address only - never a key
 const RPCS = ["https://api.mainnet-beta.solana.com", "https://solana-rpc.publicnode.com"];
 const NICE = 30, BIG = 50, LIVE_SOUND = 2, STALE_MIN = 45; // v10: LIVE wins +2..49% = NICE WIN, +50% up = BIG WIN (as the PC wallet v1.6d)
-const SOUNDS = { nice: "nice_win.wav", big: "epic_win_cash.wav", loss: "loss_piano.wav" };   // v17: loss = minor piano down const sbuf = {}; // v8 (12-06): the PC sends a heartbeat every 30 min (ntfy free daily limit)
+const SOUNDS = { nice: "nice_win.wav", big: "epic_win_cash.wav", loss: "loss_piano.wav" };   // v17: loss = minor piano down
+const sbuf = {};   // v18 fix: v17 hid this line behind a comment, so no sound could load // v8 (12-06): the PC sends a heartbeat every 30 min (ntfy free daily limit)
 const $ = id => document.getElementById(id);
 const store = { get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } },
                 set(k,v){ try { localStorage.setItem(k,v); } catch(e){} } };
@@ -160,7 +161,7 @@ let sellKey = store.get("sts_key") || "";
 let feed = null, chainBal = null, soundOn = false, actx = null;
 let seen = new Set(JSON.parse(store.get("sts_seen") || "[]"));
 let firstFeed = true;
-const diag = { feed: "not tried", rpc: "not tried", v: "v17", sell: "" };
+const diag = { feed: "not tried", rpc: "not tried", v: "v18", sell: "" };
 function showDiag(){ // shown only while the PC feed has a problem (the public balance lookup is optional: the PC sends the balance too)
   const e = document.getElementById("diag"); if (!e) return;
   e.textContent = diag.feed.startsWith("OK") ? "" : `check ${diag.v} · feed: ${diag.feed}`;
@@ -175,11 +176,26 @@ $("save").addEventListener("click", () => {
 });
 $("topic").addEventListener("input", () => $("serr").textContent = "");
 $("reset").addEventListener("click", showSetup);
-$("snd").addEventListener("click", () => {
-  soundOn = !soundOn;
-  if (soundOn) { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); loadSounds().then(() => tune(false)); } catch(e){ soundOn = false; } }
-  $("snd").textContent = soundOn ? "🔊 sounds on" : "🔇 sounds off";
+// v18 (RD 12-11 22:41 "tapping a trade does not play"): any tap unlocks the sound (phones only allow sound after a tap),
+// sounds stay ON across visits unless you switch them off, and tapping a trade plays its sound even if they were off
+async function ensureAudio(){
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state !== "running") await actx.resume();
+    await loadSounds();
+    return true;
+  } catch(e) { console.log('ensureAudio failed: ' + e); return false; }
+}
+function setSnd(on){ soundOn = on; store.set("sts_snd", on ? "1" : "0"); $("snd").textContent = on ? "🔊 sounds on" : "🔇 sounds off"; }
+$("snd").addEventListener("click", async () => {
+  if (soundOn) { setSnd(false); return; }
+  setSnd(await ensureAudio()); if (soundOn) tune(false);
 });
+if (store.get("sts_snd") !== "0") {   // default ON: the first tap anywhere unlocks it
+  $("snd").textContent = "🔊 tap anywhere to enable sounds";
+  const unlock = async () => { document.removeEventListener("pointerdown", unlock, true); setSnd(await ensureAudio()); };
+  document.addEventListener("pointerdown", unlock, true);
+}
 
 async function loadSounds(){   // v10: the same NICE WIN / EPIC WIN sounds as the PC wallet
   for (const k in SOUNDS) {
@@ -284,8 +300,8 @@ function render(){
     const l = document.createElement("span"); l.className = "l"; l.textContent = `${tr[0].slice(6)}  ${tr[1]}  · ${tr[2]}`;
     const r = document.createElement("span"); r.className = "r"; r.textContent = `${fmt(tr[3],4)} · ${fmt(tr[4],0)}%`;
     d.append(l, r);
-    if (tr[3] > 0) d.addEventListener("click", () => popup(tr));   // v10: tap any win to hear it again
-    else if (tr[3] < 0) d.addEventListener("click", () => lossSound());   // v17: tap a loss to hear it again
+    if (tr[3] > 0) d.addEventListener("click", async () => { if (!soundOn) setSnd(await ensureAudio()); popup(tr); });   // v18: tap a win = its sound + pop-up
+    else if (tr[3] < 0) d.addEventListener("click", async () => { if (!soundOn) setSnd(await ensureAudio()); lossSound(); });   // v18: tap a loss = piano
     box.appendChild(d);
   }
   $("upd").textContent = `updated ${ageMin < 1 ? "just now" : Math.round(ageMin) + " min ago"}`;
