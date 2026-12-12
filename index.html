@@ -158,7 +158,7 @@ let sellKey = store.get("sts_key") || "";
 let feed = null, chainBal = null, soundOn = false, actx = null;
 let seen = new Set(JSON.parse(store.get("sts_seen") || "[]"));
 let firstFeed = true;
-const diag = { feed: "not tried", rpc: "not tried", v: "v11", sell: "" };
+const diag = { feed: "not tried", rpc: "not tried", v: "v12", sell: "" };
 function showDiag(){ // shown only while the PC feed has a problem (the public balance lookup is optional: the PC sends the balance too)
   const e = document.getElementById("diag"); if (!e) return;
   e.textContent = diag.feed.startsWith("OK") ? "" : `check ${diag.v} · feed: ${diag.feed}`;
@@ -364,7 +364,8 @@ function askConfirm(title, text, yes, color, fn){   // v10: one confirm box for 
   $("m-yes").textContent = yes; $("m-yes").style.background = color;
   $("modal").style.display = "flex";
 }
-function askSell(mint, name, cost, val, pct){
+function askSell(mint, name, cost, val, pct){   // v12 (RD 12-11 20:18): one tap sells at once - no confirm box
+  pending = mint; $("m-yes").click(); return;
   confirmFn = null; $("m-title").textContent = "Sell ALL now?"; $("m-yes").textContent = "SELL"; $("m-yes").style.background = "var(--red)";
   pending = mint;
   $("m-txt").textContent = `Sell ALL of ${name}? Paid ${cost.toFixed(4)} SOL` + (val == null ? "." : `, now about ${val.toFixed(4)} SOL (${pct >= 0 ? "+" : ""}${pct.toFixed(1)}%).`) + " Your PC tells ST6 to sell it right away at the market price.";
@@ -493,6 +494,7 @@ $("b-save").addEventListener("click", () => {
   if (mains.length !== 1) { pmsg("Pick exactly ONE Main trader", "var(--red)"); return; }
   const q = { t, pct: +$("c-pct").value, cap: +$("c-cap").value, mx: +$("c-mx").value, rb: +$("c-rb").value, sl: +$("c-sl").value };
   const sel = id => $(id).options[$(id).selectedIndex].textContent;
+  sendCmd("save", JSON.stringify(q), "Save"); return;   // v12: Save at once - no confirm box
   askConfirm("Save settings?",
     `Main: ${mains[0]} (${t[mains[0]][2]})\n2nd: ${co.join(", ") || "none"}${co.length ? " (" + t[co[0]][2] + ")" : ""}\n` +
     `Base buy ${sel("c-pct")} · cap ${sel("c-cap")} · max open ${q.mx} · re-buy ${sel("c-rb")} · stop ${sel("c-sl")}\n\nSave and restart ST6 (~15 s)?`,
@@ -502,11 +504,12 @@ $("tg").addEventListener("click", () => {
   const pn = feed && feed.pn; if (!pn) return;
   if (pn.kill) { pmsg("The kill switch is on - press 'Clear stop' first", "var(--gold)"); return; }
   const off = pn.on;
+  sendCmd("bot", off ? "off" : "on", off ? "Trading OFF" : "Trading ON"); return;   // v12: no confirm box
   askConfirm(off ? "Turn ST6 trading OFF?" : "Turn ST6 trading ON?",
     off ? "No new buys. Coins it holds still sell on their own rules. ST6 restarts (~15 s)." : "ST6 restarts (~15 s) and buys again.",
     off ? "TURN OFF" : "TURN ON", off ? "var(--red)" : "var(--forest)", () => sendCmd("bot", off ? "off" : "on", off ? "Trading OFF" : "Trading ON"));
 });
-$("b-rs").addEventListener("click", () => askConfirm("Restart ST6 now?", "About 15 s. Coins it holds keep their exits.", "RESTART", "var(--blue)", () => sendCmd("restart", "", "Restart")));
+$("b-rs").addEventListener("click", () => sendCmd("restart", "", "Restart"));   // v12: no confirm box
 $("b-stop").addEventListener("click", () => {
   const pn = feed && feed.pn; if (!pn) return;
   if (pn.kill) askConfirm("Clear the kill switch?", "ST6 may buy again.", "CLEAR STOP", "var(--forest)", () => sendCmd("clearstop", "", "Clear stop"));
