@@ -161,7 +161,7 @@ let sellKey = store.get("sts_key") || "";
 let feed = null, chainBal = null, soundOn = false, actx = null;
 let seen = new Set(JSON.parse(store.get("sts_seen") || "[]"));
 let firstFeed = true;
-const diag = { feed: "not tried", rpc: "not tried", v: "v18", sell: "" };
+const diag = { feed: "not tried", rpc: "not tried", v: "v19", sell: "" };
 function showDiag(){ // shown only while the PC feed has a problem (the public balance lookup is optional: the PC sends the balance too)
   const e = document.getElementById("diag"); if (!e) return;
   e.textContent = diag.feed.startsWith("OK") ? "" : `check ${diag.v} · feed: ${diag.feed}`;
@@ -247,6 +247,35 @@ async function rpcBalance(){
   }
   return null;
 }
+// v19 (RD 12-11 22:45 "the phone does not show the latest trade"): the PC sends every live close as an alert on the
+// main topic at once (the feed itself is sent at most every 15 min to stay inside ntfy's free limit), so the phone
+// also reads those alerts and adds the newest trades to the list - no extra messages are sent
+let alertTr = [];
+const pad = n => String(n).padStart(2, "0");
+async function readAlerts(){
+  try {
+    const r = await tfetch(`https://ntfy.sh/${encodeURIComponent(topic)}/json?poll=1&since=12h`, { cache:"no-store" });
+    if (!r.ok) return;
+    const out = [];
+    for (const ln of (await r.text()).trim().split("\n")) {
+      let ev; try { ev = JSON.parse(ln); } catch(e) { continue; }
+      if (ev.event !== "message" || !/^(LIVE WIN|LIVE LOSS|NICE WIN|BIG WIN)$/.test(ev.title || "")) continue;
+      const m = (ev.message || "").match(/^\S+\s+(.+?)\s+([+-]?\d+)%\s+([+-]?[\d.]+)\s+SOL\n(\S+)\s+·\s+(\d\d:\d\d)/);
+      if (!m) continue;
+      const d = new Date(ev.time * 1000);
+      out.push([`${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${m[5]}`, m[1].slice(0, 12), m[4], parseFloat(m[3]), parseInt(m[2], 10)]);
+    }
+    alertTr = out;
+  } catch(e) {}
+}
+function mergedTr(f){
+  const all = [...(f ? f.tr : []), ...alertTr], seen = new Set(), res = [];
+  for (const tr of all) {
+    const k = `${tr[0]}|${tr[1]}|${tr[2]}|${tr[3].toFixed(4)}`;
+    if (seen.has(k)) continue; seen.add(k); res.push(tr);
+  }
+  return res.sort((a, b) => a[0] < b[0] ? 1 : a[0] > b[0] ? -1 : 0).slice(0, 15);
+}
 async function readFeed(){
   try {
     const r = await tfetch(`https://ntfy.sh/${encodeURIComponent(topic)}-feed/json?poll=1&since=12h`, { cache:"no-store" });
@@ -293,8 +322,9 @@ function render(){
   renderHolds();
   $("trh").textContent = live ? "Live trades" : "Paper trades (WIN-5H / WIN-5H-MA)";
   const box = $("trades"); box.textContent = "";
-  if (!f.tr.length) { const e = document.createElement("div"); e.className = "empty"; e.textContent = "No trades yet."; box.appendChild(e); }
-  for (const tr of f.tr) {
+  const trs = mergedTr(f);   // v19: feed + the newest alerts
+  if (!trs.length) { const e = document.createElement("div"); e.className = "empty"; e.textContent = "No trades yet."; box.appendChild(e); }
+  for (const tr of trs) {
     const d = document.createElement("div");
     d.className = "tr " + (tr[4] >= BIG ? "big" : tr[4] >= NICE ? "nice" : tr[3] > 0 ? "win" : "loss");
     const l = document.createElement("span"); l.className = "l"; l.textContent = `${tr[0].slice(6)}  ${tr[1]}  · ${tr[2]}`;
@@ -539,7 +569,7 @@ $("b-stop").addEventListener("click", () => {
 window.__sts = { signCmd: (m, ts, n) => signCmd(m, ts, n), cmdTopic: () => cmdTopic() };   // used by the self-test only
 
 function celebrate(f){
-  for (const tr of f.tr) {
+  for (const tr of mergedTr(f)) {
     const k = tr.slice(0,3).join("|");
     // v10: LIVE = every win of +2% and up sounds (as the PC); paper = +30% and up
     const due = f.mode === "LIVE" ? (tr[3] > 0 && tr[4] >= LIVE_SOUND) : tr[4] >= NICE;
@@ -553,8 +583,9 @@ async function tick(force){
   if (!topic) return;
   const feedDue = force || Date.now() - lastFeedT >= (Date.now() < fastUntil ? 20000 : 60000);   // v10: faster only while a phone request waits for the PC
   if (feedDue) lastFeedT = Date.now();
-  (feedDue ? readFeed() : Promise.resolve(null)).then(async f => {
-    if (f) { feed = f; celebrate(f); checkAck(f); }
+  (feedDue ? Promise.all([readFeed(), readAlerts()]).then(x => x[0]) : Promise.resolve(null)).then(async f => {
+    if (f) feed = f;
+    if (feed && feedDue) { celebrate(feed); if (f) checkAck(f); }
     if (feed && feed.h && feed.h.length) await livePrices(feed.h.filter(h => h[7]).map(h => h[0]));
     render(); showDiag();
   });
