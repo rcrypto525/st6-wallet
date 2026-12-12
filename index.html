@@ -161,10 +161,10 @@ let sellKey = store.get("sts_key") || "";
 let feed = null, chainBal = null, soundOn = false, actx = null;
 let seen = new Set(JSON.parse(store.get("sts_seen") || "[]"));
 let firstFeed = true;
-const diag = { feed: "not tried", rpc: "not tried", v: "v19", sell: "" };
+const diag = { feed: "not tried", rpc: "not tried", v: "v20", sell: "", live: "" };
 function showDiag(){ // shown only while the PC feed has a problem (the public balance lookup is optional: the PC sends the balance too)
   const e = document.getElementById("diag"); if (!e) return;
-  e.textContent = diag.feed.startsWith("OK") ? "" : `check ${diag.v} · feed: ${diag.feed}`;
+  e.textContent = diag.feed.startsWith("OK") ? (esOK || !topic ? "" : `${diag.v} · live link: ${diag.live || "starting"} (checking every 15 s meanwhile)`) : `check ${diag.v} · feed: ${diag.feed}`;
 }
 
 function showSetup(){ $("setup").style.display = "block"; $("app").style.display = "none"; $("topic").value = topic; }
@@ -252,6 +252,42 @@ async function rpcBalance(){
 // also reads those alerts and adds the newest trades to the list - no extra messages are sent
 let alertTr = [];
 const pad = n => String(n).padStart(2, "0");
+function alertToTr(ev){   // v20: one ntfy alert -> one trade row (shared by the poll and the live stream)
+  if (!ev || ev.event !== "message" || !/^(LIVE WIN|LIVE LOSS|NICE WIN|BIG WIN)$/.test(ev.title || "")) return null;
+  const m = (ev.message || "").match(/^\S+\s+(.+?)\s+([+-]?\d+)%\s+([+-]?[\d.]+)\s+SOL\n(\S+)\s+·\s+(\d\d:\d\d)/);
+  if (!m) return null;
+  const d = new Date(ev.time * 1000);
+  return [`${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${m[5]}`, m[1].slice(0, 12), m[4], parseFloat(m[3]), parseInt(m[2], 10)];
+}
+// v20 (RD 12-12 09:39 "trades are not going to the cell app live and it does not make sound"): v19 asked ntfy for new
+// trades only once a minute and played sounds only then. Now the app keeps ONE live connection to the PC's alert topic
+// (ntfy SSE): every trade the PC sends appears and sounds within a second, while the app is open on screen.
+let es = null, esOK = false, lastAlertPoll = 0;
+function tradeSound(tr){   // same rules as the PC wallet: win +2%..49% NICE, +50% BIG, any loss = piano, tiny win = no sound
+  const k = tr.slice(0,3).join("|");
+  if (seen.has(k)) return;
+  seen.add(k); store.set("sts_seen", JSON.stringify([...seen].slice(-200)));
+  if (tr[3] > 0 && tr[4] >= LIVE_SOUND) popup(tr); else if (tr[3] < 0) lossSound();
+}
+function startLive(){
+  if (!topic || es || typeof EventSource === "undefined") return;
+  try {
+    es = new EventSource(`https://ntfy.sh/${encodeURIComponent(topic)}/sse`);
+    es.onopen = () => { esOK = true; diag.live = "live"; showDiag(); };
+    es.onerror = () => { esOK = false; diag.live = "reconnecting"; };
+    es.onmessage = e => {
+      let ev; try { ev = JSON.parse(e.data); } catch(x) { return; }
+      const tr = alertToTr(ev); if (!tr) return;
+      const key = `${tr[0]}|${tr[1]}|${tr[2]}|${tr[3].toFixed(4)}`;
+      if (!alertTr.some(a => `${a[0]}|${a[1]}|${a[2]}|${a[3].toFixed(4)}` === key)) alertTr.unshift(tr);
+      tradeSound(tr); render();
+    };
+  } catch(e) { es = null; }
+}
+function stopLive(){ if (es) { try { es.close(); } catch(e) {} } es = null; esOK = false; }
+// v20: keep the screen on while the app is open, so live trade sounds keep playing (phones silence web pages in the background)
+let wakeLock = null;
+async function keepAwake(){ try { if ("wakeLock" in navigator && document.visibilityState === "visible" && !wakeLock) { wakeLock = await navigator.wakeLock.request("screen"); wakeLock.addEventListener("release", () => { wakeLock = null; }); } } catch(e) { wakeLock = null; } }
 async function readAlerts(){
   try {
     const r = await tfetch(`https://ntfy.sh/${encodeURIComponent(topic)}/json?poll=1&since=12h`, { cache:"no-store" });
@@ -259,11 +295,7 @@ async function readAlerts(){
     const out = [];
     for (const ln of (await r.text()).trim().split("\n")) {
       let ev; try { ev = JSON.parse(ln); } catch(e) { continue; }
-      if (ev.event !== "message" || !/^(LIVE WIN|LIVE LOSS|NICE WIN|BIG WIN)$/.test(ev.title || "")) continue;
-      const m = (ev.message || "").match(/^\S+\s+(.+?)\s+([+-]?\d+)%\s+([+-]?[\d.]+)\s+SOL\n(\S+)\s+·\s+(\d\d:\d\d)/);
-      if (!m) continue;
-      const d = new Date(ev.time * 1000);
-      out.push([`${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${m[5]}`, m[1].slice(0, 12), m[4], parseFloat(m[3]), parseInt(m[2], 10)]);
+      const tr = alertToTr(ev); if (tr) out.push(tr);
     }
     alertTr = out;
   } catch(e) {}
@@ -566,14 +598,15 @@ $("b-stop").addEventListener("click", () => {
   if (pn.kill) askConfirm("Clear the kill switch?", "ST6 may buy again.", "CLEAR STOP", "var(--forest)", () => sendCmd("clearstop", "", "Clear stop"));
   else askConfirm("STOP + SELL ALL?", "ST6 stops buying and sells EVERY coin it holds now.", "STOP + SELL ALL", "var(--red)", () => sendCmd("stop", "", "Stop + sell all"));
 });
-window.__sts = { signCmd: (m, ts, n) => signCmd(m, ts, n), cmdTopic: () => cmdTopic() };   // used by the self-test only
+window.__sts = { signCmd: (m, ts, n) => signCmd(m, ts, n), cmdTopic: () => cmdTopic(), liveMsg: d => es && es.onmessage({ data: d }), st: () => ({ es: !!es, alerts: alertTr.length, soundOn, sb: Object.keys(sbuf) }) };   // v20 self-test hooks   // used by the self-test only
 
 function celebrate(f){
+  let played = false;   // v20: one sound per catch-up
   for (const tr of mergedTr(f)) {
     const k = tr.slice(0,3).join("|");
     // v10: LIVE = every win of +2% and up sounds (as the PC); paper = +30% and up
     const due = f.mode === "LIVE" ? (tr[3] > 0 && tr[4] >= LIVE_SOUND) : tr[4] >= NICE;
-    if (!seen.has(k)) { seen.add(k); if (!firstFeed && due) popup(tr); else if (!firstFeed && f.mode === "LIVE" && tr[3] < 0) lossSound(); }
+    if (!seen.has(k)) { seen.add(k); if (!firstFeed && !played && due) { popup(tr); played = true; } else if (!firstFeed && !played && f.mode === "LIVE" && tr[3] < 0) { lossSound(); played = true; } }
   }
   firstFeed = false;
   store.set("sts_seen", JSON.stringify([...seen].slice(-200)));
@@ -583,9 +616,12 @@ async function tick(force){
   if (!topic) return;
   const feedDue = force || Date.now() - lastFeedT >= (Date.now() < fastUntil ? 20000 : 60000);   // v10: faster only while a phone request waits for the PC
   if (feedDue) lastFeedT = Date.now();
-  (feedDue ? Promise.all([readFeed(), readAlerts()]).then(x => x[0]) : Promise.resolve(null)).then(async f => {
+  startLive(); keepAwake();
+  const alertDue = !esOK && Date.now() - lastAlertPoll >= 15000;   // v20: backup poll while the live stream is down
+  if (alertDue || feedDue) lastAlertPoll = Date.now();
+  (feedDue ? Promise.all([readFeed(), readAlerts()]).then(x => x[0]) : alertDue ? readAlerts().then(() => null) : Promise.resolve(null)).then(async f => {
     if (f) feed = f;
-    if (feed && feedDue) { celebrate(feed); if (f) checkAck(f); }
+    if (feed && (feedDue || alertDue)) { celebrate(feed); if (f) checkAck(f); }
     if (feed && feed.h && feed.h.length) await livePrices(feed.h.filter(h => h[7]).map(h => h[0]));
     render(); showDiag();
   });
@@ -593,7 +629,7 @@ async function tick(force){
 }
 if (topic) { showApp(); tick(true); } else showSetup();
 setInterval(() => { if (topic && document.visibilityState === "visible") tick(); }, 10000);
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") tick(Date.now() - lastFeedT >= 20000); });
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { tick(Date.now() - lastFeedT >= 20000); } else { stopLive(); } });   // v20: the live stream reopens when the app is back on screen
 let deferred = null;
 window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); deferred = e; $("inst").style.display = "block"; });
 $("inst").addEventListener("click", async () => { if (!deferred) return; deferred.prompt(); try { await deferred.userChoice; } catch(e) {} deferred = null; $("inst").style.display = "none"; });
