@@ -91,6 +91,11 @@ select:disabled{opacity:.6}
 #xf .xb{font-size:14px;padding:9px 10px;border-radius:7px;background:#2a3038;border:0;color:var(--ink)}
 #xf .xsend{font-size:15px;font-weight:800;padding:9px 16px;border-radius:7px;border:0;background:var(--green);color:#111}
 #xf button:disabled,#xf input:disabled{opacity:.5}
+.xpick{display:flex;justify-content:space-between;align-items:center;width:100%;margin-top:8px;font-size:16px;padding:11px 12px;border-radius:7px;border:1px solid #333;background:var(--bg);color:var(--ink);text-align:left}
+.xarr{font-size:16px}
+.xmenu{margin-top:4px;border:1px solid #333;border-radius:7px;background:var(--card);overflow:hidden}
+.xmenu button{display:flex;justify-content:space-between;gap:10px;width:100%;padding:12px;border:0;border-bottom:1px solid #262C35;background:none;color:var(--ink);font-size:15px;text-align:left}
+.xmenu button:last-child{border-bottom:0}.xmenu button.sel{background:#1f3324}.xmenu .xa{color:var(--dim);font-family:monospace;font-size:14px}
 #x-ad{padding-right:30px;background-image:linear-gradient(45deg,transparent 50%,var(--ink) 50%),linear-gradient(135deg,var(--ink) 50%,transparent 50%);background-position:calc(100% - 19px) 55%,calc(100% - 13px) 55%;background-size:6px 6px;background-repeat:no-repeat}
 #xmsg{min-height:16px;margin-top:6px;word-break:break-word}
 #xmsg a{color:var(--blue)}
@@ -150,7 +155,9 @@ select:disabled{opacity:.6}
   <div id="trades"><div class="empty">Waiting for the first update from your PC…</div></div>
   <div class="card" id="xf" style="margin-top:14px">
     <div class="xtop"><div class="lab" style="font-weight:700">TRANSFER OUT</div><div class="lab" id="xres">keeps — SOL for trading</div></div>
-    <label class="lab" style="display:block;margin-top:8px">Wallet<select id="x-ad"></select></label>
+    <select id="x-ad" style="display:none"></select>
+    <button id="x-adb" class="xpick"><span id="x-adt">Wallet</span><span class="xarr">▾</span></button>
+    <div id="x-adm" class="xmenu" style="display:none"></div>
     <div class="xrow"><span class="lab" style="font-size:13px">SOL</span><input id="x-amt" inputmode="decimal" autocomplete="off" placeholder="0.0"><button class="xb" id="x-pr">Profits</button><button class="xb" id="x-mx">Max</button><button class="xsend" id="x-send">SEND</button></div>
     <div class="small" id="xlim" style="color:var(--dim);margin-top:6px">—</div>
     <div class="small" id="xmsg"></div>
@@ -187,7 +194,7 @@ let sellKey = store.get("sts_key") || "";
 let feed = null, chainBal = null, soundOn = false, actx = null;
 let seen = new Set(JSON.parse(store.get("sts_seen") || "[]"));
 let firstFeed = true;
-const diag = { feed: "not tried", rpc: "not tried", v: "v24", sell: "", live: "" };
+const diag = { feed: "not tried", rpc: "not tried", v: "v25", sell: "", live: "" };
 function showDiag(){ // shown only while the PC feed has a problem (the public balance lookup is optional: the PC sends the balance too)
   const e = document.getElementById("diag"); if (!e) return;
   e.textContent = diag.feed.startsWith("OK") ? (esOK || !topic ? "" : `${diag.v} · live link: ${diag.live || "starting"} (checking every 15 s meanwhile)`) : `check ${diag.v} · feed: ${diag.feed}`;
@@ -659,6 +666,8 @@ function renderXfer(){
     if (!x.ad.length) { const o = document.createElement("option"); o.value = ""; o.textContent = "no saved addresses - add one on the PC"; sel.appendChild(o); }
     if ([...sel.options].some(o => o.value === keep)) sel.value = keep;
   }
+  const cur = x.ad[+sel.value];   // v25: the button shows "Wallet: <name>" - the address only inside the list
+  $("x-adt").textContent = cur && sel.value !== "" ? `Wallet:  ${cur[0]}` : "Wallet";
   const left = Math.max(0, x.cap - x.used);
   const lockMin = x.lock ? Math.max(1, Math.ceil((x.lock - Date.now() / 1000) / 60)) : 0;
   $("xlim").textContent = !x.pin ? "Phone transfers are OFF - set a PIN on the PC ('Phone transfer PIN' above Holdings)."
@@ -673,6 +682,21 @@ function xFill(kind){
   const amt = kind === "max" ? b - rs - XFEE : b - Math.max(rs, feed.day0 || 0) - XFEE;
   $("x-amt").value = (Math.max(0, amt) / 1e9).toFixed(6); xMode = kind;
 }
+$("x-adb").addEventListener("click", () => {
+  const m = $("x-adm"), x = xInfo();
+  if (m.style.display !== "none") { m.style.display = "none"; return; }
+  m.textContent = "";
+  if (!x || !x.ad.length) { const b = document.createElement("button"); b.disabled = true; b.textContent = "no saved wallets - add one on the PC"; m.appendChild(b); }
+  else x.ad.forEach((ad, i) => {
+    const b = document.createElement("button"); if (String(i) === $("x-ad").value) b.className = "sel";
+    const n = document.createElement("span"); n.textContent = ad[0];
+    const a = document.createElement("span"); a.className = "xa"; a.textContent = ad[2] || "";
+    b.append(n, a);
+    b.addEventListener("click", () => { $("x-ad").value = String(i); m.style.display = "none"; renderXfer(); });
+    m.appendChild(b);
+  });
+  m.style.display = "block";
+});
 $("x-pr").addEventListener("click", () => xFill("profits"));
 $("x-mx").addEventListener("click", () => xFill("max"));
 $("x-amt").addEventListener("input", () => { xMode = "amt"; });
@@ -751,7 +775,7 @@ async function tick(force){
   rpcBalance().then(b => { if (b != null) { chainBal = b; render(); } showDiag(); });
 }
 // v23: update itself - a newer version on GitHub reloads the app (never while you are editing, sending or confirming)
-const APPV = "v24"; let verAt = 0;
+const APPV = "v25"; let verAt = 0;
 async function checkVersion(){
   if (Date.now() - verAt < 120000) return; verAt = Date.now();
   try {
