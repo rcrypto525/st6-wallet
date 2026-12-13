@@ -187,7 +187,7 @@ let sellKey = store.get("sts_key") || "";
 let feed = null, chainBal = null, soundOn = false, actx = null;
 let seen = new Set(JSON.parse(store.get("sts_seen") || "[]"));
 let firstFeed = true;
-const diag = { feed: "not tried", rpc: "not tried", v: "v23", sell: "", live: "" };
+const diag = { feed: "not tried", rpc: "not tried", v: "v24", sell: "", live: "" };
 function showDiag(){ // shown only while the PC feed has a problem (the public balance lookup is optional: the PC sends the balance too)
   const e = document.getElementById("diag"); if (!e) return;
   e.textContent = diag.feed.startsWith("OK") ? (esOK || !topic ? "" : `${diag.v} · live link: ${diag.live || "starting"} (checking every 15 s meanwhile)`) : `check ${diag.v} · feed: ${diag.feed}`;
@@ -655,7 +655,7 @@ function renderXfer(){
   const keep = sel.value, want = JSON.stringify(x.ad);
   if (sel.dataset.ad !== want) {
     sel.textContent = ""; sel.dataset.ad = want;
-    x.ad.forEach(([name, sh], i) => { const o = document.createElement("option"); o.value = String(i); o.textContent = `${name}  ·  ${sh}`; sel.appendChild(o); });
+    x.ad.forEach(([name, sh], i) => { const o = document.createElement("option"); o.value = String(i); o.textContent = name; /* v24: name only, no address */ sel.appendChild(o); });
     if (!x.ad.length) { const o = document.createElement("option"); o.value = ""; o.textContent = "no saved addresses - add one on the PC"; sel.appendChild(o); }
     if ([...sel.options].some(o => o.value === keep)) sel.value = keep;
   }
@@ -686,7 +686,7 @@ $("x-send").addEventListener("click", () => {
   const leftAfter = b != null ? (b - lam - XFEE) / 1e9 : null;
   const exact = xMode === "amt" ? "" : `\n(${xMode === "max" ? "Max" : "Profits"}: the PC works out the exact amount when it sends)`;
   askConfirm("Send SOL?",
-    `Send ${v.toFixed(6)} SOL${feed && feed.px ? ` (≈ $${(v * feed.px).toFixed(2)})` : ""}${exact}\n\nto: ${ad[0]}  ·  ${ad[1]}\n` +
+    `Send ${v.toFixed(6)} SOL${feed && feed.px ? ` (≈ $${(v * feed.px).toFixed(2)})` : ""}${exact}\n\nto: ${ad[0]}\n` +
     (leftAfter != null ? `Left in the wallet: ≈ ${leftAfter.toFixed(4)} SOL\n` : "") + `\nType your PIN. This cannot be undone.`,
     "SEND", "var(--green)", null);
   $("m-pin").style.display = "block"; $("m-pin").value = "";
@@ -751,7 +751,7 @@ async function tick(force){
   rpcBalance().then(b => { if (b != null) { chainBal = b; render(); } showDiag(); });
 }
 // v23: update itself - a newer version on GitHub reloads the app (never while you are editing, sending or confirming)
-const APPV = "v23"; let verAt = 0;
+const APPV = "v24"; let verAt = 0;
 async function checkVersion(){
   if (Date.now() - verAt < 120000) return; verAt = Date.now();
   try {
