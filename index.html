@@ -79,6 +79,21 @@ select:disabled{opacity:.6}
 .capb{margin-top:4px;font-size:11px;padding:4px 7px;border-radius:6px;background:none;border:1px solid var(--gold);color:var(--gold)}
 #b-save.dirty{background:var(--gold);color:#111}
 #pmsg{min-height:16px;margin-top:6px}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
+.g2 label{font-size:11px;color:var(--dim);display:block}
+.mtnote{font-size:12px;color:var(--dim);margin-top:6px}
+.hd{display:inline-block;width:11px;height:11px;border-radius:6px;margin-right:6px;vertical-align:0;background:#555}
+.hd.hot{background:var(--green)}.hd.warm{background:var(--gold)}.hd.cold{background:var(--red)}
+.tmode{float:right;font-size:12px;font-weight:600;color:var(--dim)}.tmode.on{color:var(--green)}.tmode.wait{color:var(--gold)}
+#xf .xtop{display:flex;justify-content:space-between;align-items:baseline}
+#xf .xrow{display:flex;gap:6px;align-items:center;margin-top:8px}
+#xf input{flex:1;min-width:0;font-size:16px;padding:9px 8px;border-radius:7px;border:1px solid #333;background:var(--bg);color:var(--ink)}
+#xf .xb{font-size:14px;padding:9px 10px;border-radius:7px;background:#2a3038;border:0;color:var(--ink)}
+#xf .xsend{font-size:15px;font-weight:800;padding:9px 16px;border-radius:7px;border:0;background:var(--green);color:#111}
+#xf button:disabled,#xf input:disabled{opacity:.5}
+#xmsg{min-height:16px;margin-top:6px;word-break:break-word}
+#xmsg a{color:var(--blue)}
+#m-pin{display:none;width:100%;margin-top:12px;font-size:22px;letter-spacing:6px;text-align:center;padding:10px;border-radius:9px;border:1px solid #444;background:var(--bg);color:var(--ink)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -111,11 +126,13 @@ select:disabled{opacity:.6}
       <div><div class="lab">Cap used today</div><div class="cu" id="capu">—</div><button id="b-cap" class="capb">↺ Reset cap</button></div>
     </div>
     <div id="trs"></div>
-    <div class="g3" style="border-top:1px solid #262C35;padding-top:8px">
+    <div class="g2" style="border-top:1px solid #262C35;padding-top:8px">
+      <label>Max traders<select id="c-mt"></select></label>
       <label>Max open<select id="c-mx"></select></label>
       <label>Re-buy block<select id="c-rb"></select></label>
       <label>Stop loss<select id="c-sl"></select></label>
     </div>
+    <div class="mtnote" id="mtnote"></div>
     <button class="btn" id="b-save">Save</button>
     <div class="small" id="pmsg"></div>
     <div class="small" id="sw" style="color:var(--dim);display:none">—</div>
@@ -130,7 +147,14 @@ select:disabled{opacity:.6}
   <div id="holds"><div class="empty">—</div></div>
   <div class="h" id="trh">Trades</div>
   <div id="trades"><div class="empty">Waiting for the first update from your PC…</div></div>
-  <div class="foot">🔒 No transfers from the phone · selling needs your PC's key · <span id="upd">—</span></div>
+  <div class="card" id="xf" style="margin-top:14px">
+    <div class="xtop"><div class="lab" style="font-weight:700">TRANSFER OUT</div><div class="lab" id="xres">keeps — SOL for trading</div></div>
+    <select id="x-ad" style="margin-top:8px"></select>
+    <div class="xrow"><span class="lab" style="font-size:13px">SOL</span><input id="x-amt" inputmode="decimal" autocomplete="off" placeholder="0.0"><button class="xb" id="x-pr">Profits</button><button class="xb" id="x-mx">Max</button><button class="xsend" id="x-send">SEND</button></div>
+    <div class="small" id="xlim" style="color:var(--dim);margin-top:6px">—</div>
+    <div class="small" id="xmsg"></div>
+  </div>
+  <div class="foot">🔒 Transfers only to addresses saved on the PC · PIN every time · selling needs your PC's key · <span id="upd">—</span></div>
   <div class="foot"><button class="btn2" id="reset">Change topic</button></div>
   <div class="foot" id="diag" style="text-align:left;word-break:break-all"></div>
 </main>
@@ -138,6 +162,7 @@ select:disabled{opacity:.6}
 <div id="modal" role="dialog" aria-modal="true"><div class="box">
   <div style="font-size:20px;font-weight:800" id="m-title">Sell ALL now?</div>
   <div id="m-txt" style="margin-top:8px;font-size:15px;color:var(--mid);white-space:pre-line"></div>
+  <input id="m-pin" type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="PIN">
   <div class="row2"><button id="m-no" style="background:#333;color:#fff">Cancel</button><button id="m-yes" style="background:var(--red);color:#fff">SELL</button></div>
 </div></div>
 <div id="pop" role="alert"><div class="t" id="pop-t"></div><div class="d" id="pop-d"></div><div class="s" id="pop-s"></div></div>
@@ -161,7 +186,7 @@ let sellKey = store.get("sts_key") || "";
 let feed = null, chainBal = null, soundOn = false, actx = null;
 let seen = new Set(JSON.parse(store.get("sts_seen") || "[]"));
 let firstFeed = true;
-const diag = { feed: "not tried", rpc: "not tried", v: "v21", sell: "", live: "" };
+const diag = { feed: "not tried", rpc: "not tried", v: "v22", sell: "", live: "" };
 function showDiag(){ // shown only while the PC feed has a problem (the public balance lookup is optional: the PC sends the balance too)
   const e = document.getElementById("diag"); if (!e) return;
   e.textContent = diag.feed.startsWith("OK") ? (esOK || !topic ? "" : `${diag.v} · live link: ${diag.live || "starting"} (checking every 15 s meanwhile)`) : `check ${diag.v} · feed: ${diag.feed}`;
@@ -445,6 +470,7 @@ function askConfirm(title, text, yes, color, fn){   // v10: one confirm box for 
   pending = null; confirmFn = fn;
   $("m-title").textContent = title; $("m-txt").textContent = text;
   $("m-yes").textContent = yes; $("m-yes").style.background = color;
+  $("m-pin").style.display = "none"; $("m-pin").value = "";
   $("modal").style.display = "flex";
 }
 function askSell(mint, name, cost, val, pct){   // v12 (RD 12-11 20:18): one tap sells at once - no confirm box
@@ -454,7 +480,7 @@ function askSell(mint, name, cost, val, pct){   // v12 (RD 12-11 20:18): one tap
   $("m-txt").textContent = `Sell ALL of ${name}? Paid ${cost.toFixed(4)} SOL` + (val == null ? "." : `, now about ${val.toFixed(4)} SOL (${pct >= 0 ? "+" : ""}${pct.toFixed(1)}%).`) + " Your PC tells ST6 to sell it right away at the market price.";
   $("modal").style.display = "flex";
 }
-$("m-no").addEventListener("click", () => { pending = null; confirmFn = null; $("modal").style.display = "none"; });
+$("m-no").addEventListener("click", () => { pending = null; confirmFn = null; $("m-pin").value = ""; $("m-pin").style.display = "none"; $("modal").style.display = "none"; });
 $("m-yes").addEventListener("click", async () => {
   if (confirmFn) { const fn = confirmFn; confirmFn = null; $("modal").style.display = "none"; fn(); return; }
   const mint = pending; pending = null; $("modal").style.display = "none";
@@ -473,28 +499,45 @@ function alertBox(t){ $("warn").style.display = "block"; $("warn").textContent =
 
 // ---------------------------------------------------------------- v10 control panel (same as the PC wallet v1.6)
 const POS_OPTS = ["Main", "2nd", "Paper", "Off"], SIZE_OPTS = ["½", "¾", "Full"];
-const PCT_OPTS = [10, 15, 20, 25, 30], CAP_OPTS = [1, 1.6, 2, 3], MAX_OPTS = [2, 3, 4, 5], RB_OPTS = [0, 10, 30, 60], SL_OPTS = [20, 25, 30, 40, 50, 60];
+const PCT_OPTS = [10, 15, 20, 25, 30], CAP_OPTS = [1, 1.6, 2, 3], MAX_OPTS = [2, 3, 4, 5, 6], MT_OPTS = [2, 3, 4, 5], RB_OPTS = [0, 10, 30, 60], SL_OPTS = [20, 25, 30, 40, 50, 60];
 let pdirty = false, cmdWait = null, fastUntil = 0;
 async function signCmd2(k, p, ts, n){
   const key = await crypto.subtle.importKey("raw", unhex(sellKey), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   return hex(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`v2|${k}|${p}|${ts}|${n}`)));
 }
 function pmsg(t, col){ $("pmsg").textContent = t; $("pmsg").style.color = col || "var(--gold)"; }
-async function sendCmd(k, p, what){
-  if (!sellKey) { pmsg("To control ST6 from this phone: on the PC wallet tap 'Phone sell setup' and scan the QR with this phone.", "var(--red)"); return; }
+function newNonce(){ return hex(crypto.getRandomValues(new Uint8Array(8))); }
+function xmsg(t, col){ const e = $("xmsg"); e.textContent = t; e.style.color = col || "var(--gold)"; }
+async function sendCmd(k, p, what, n0){
+  const say = what === "Transfer" ? xmsg : pmsg;
+  if (!sellKey) { say("To control ST6 from this phone: on the PC wallet tap 'Phone sell setup' and scan the QR with this phone.", "var(--red)"); return; }
   try {
-    const ts = Date.now(), n = hex(crypto.getRandomValues(new Uint8Array(8)));
+    const ts = Date.now(), n = n0 || newNonce();
     const body = JSON.stringify({ v: 2, k, p, ts, n, sig: await signCmd2(k, p, ts, n) });
     const r = await tfetch(`https://ntfy.sh/${await cmdTopic()}`, { method: "POST", body }, 10000);
     if (!r.ok) throw new Error("ntfy HTTP " + r.status);
     cmdWait = { n, what, t: Date.now() }; fastUntil = Date.now() + 150000;   // read the PC's answer every 20 s for 2.5 min
-    pmsg(`${what}: sent · waiting for the PC to confirm (up to ~1 min)…`);
+    say(`${what}: sent · waiting for the PC to confirm (up to ~1 min)…`);
     setTimeout(() => tick(true), 15000);
-  } catch(e) { pmsg(`${what} NOT sent: ${e.message}. Check the phone's internet and try again.`, "var(--red)"); }
+  } catch(e) { say(`${what} NOT sent: ${e.message}. Check the phone's internet and try again.`, "var(--red)"); }
+  renderXfer();
 }
 function checkAck(f){
   if (!cmdWait || !f.ack || f.ack.n !== cmdWait.n) {
-    if (cmdWait && Date.now() - cmdWait.t > 150000) { pmsg(`${cmdWait.what}: no answer from the PC. Is the wallet open on the PC? Nothing may have changed.`, "var(--red)"); cmdWait = null; }
+    if (cmdWait && Date.now() - cmdWait.t > 150000) {
+      if (cmdWait.what === "Transfer") xmsg("Transfer: no answer from the PC yet. Check the PC wallet (or Solscan) before sending again.", "var(--red)");
+      else pmsg(`${cmdWait.what}: no answer from the PC. Is the wallet open on the PC? Nothing may have changed.`, "var(--red)");
+      cmdWait = null; renderXfer();
+    }
+    return;
+  }
+  if (cmdWait.what === "Transfer") {
+    xmsg(`PC: ${f.ack.msg}`, f.ack.ok ? "var(--green)" : "var(--red)");
+    if (f.ack.ok) {
+      $("x-amt").value = "";
+      if (f.ack.tx) { const a = document.createElement("a"); a.href = "https://solscan.io/tx/" + encodeURIComponent(f.ack.tx); a.target = "_blank"; a.rel = "noopener"; a.textContent = "  View on Solscan"; $("xmsg").appendChild(a); }
+    }
+    cmdWait = null; renderXfer();
     return;
   }
   pmsg(`PC: ${f.ack.msg}`, f.ack.ok ? "var(--green)" : "var(--red)");
@@ -513,6 +556,7 @@ function cline(el, parts){ el.textContent = ""; for (const [t, c] of parts) { co
 function renderPanel(){
   const pn = feed && feed.pn;
   const stale = !feed || (Date.now()/1000 - feed.ts)/60 > STALE_MIN;
+  renderXfer();
   if (!pn) { $("bot").textContent = "ST6 trading: —"; $("bot2").textContent = "Update the PC wallet to v1.6e to see the controls here."; return; }
   const bank = feed.bank, buy = bank != null ? bank * pn.pct / 100 : null;
   const cap = bank != null ? buy * pn.cap : 0;
@@ -529,22 +573,30 @@ function renderPanel(){
   optList($("c-cap"), [...CAP_OPTS.map(m => [m, buy != null ? `${m}x · ${(buy * m).toFixed(3)}` : `${m}x`]), [0, "off"]], pn.cap);
   $("capu").textContent = cap > 0 ? `${fmt(-pn.real, 3)} / ${cap.toFixed(3)}` : `${fmt(-pn.real, 3)} / no cap`;
   $("capu").style.color = pn.real > 0 ? "var(--red)" : "var(--green)";
+  const mtCur = pn.mt != null ? pn.mt : 2;
+  optList($("c-mt"), MT_OPTS.map(v => [v, `1 + ${v}`]), mtCur);
+  $("c-mt").disabled = pn.mt == null;   // the PC must be v1.7e+ to take Max traders from the phone
+  $("mtnote").textContent = `Main + up to ${pdirty ? $("c-mt").value : mtCur} 2nd traders at once · 2nd traders may fill every open slot but one (kept for Main)`;
   optList($("c-mx"), MAX_OPTS.map(v => [v, String(v)]), pn.mx);
   optList($("c-rb"), RB_OPTS.map(v => [v, v ? `${v} min` : "off"]), pn.rb);
   optList($("c-sl"), SL_OPTS.map(v => [v, `−${v}%`]), pn.sl);
   const box = $("trs");
-  const ids = pn.t.map(r => r[0]).join("|");
+  const ids = pn.t.map(r => r[0]).slice().sort().join("|");   // v22: same people -> keep the rows (only their order may change)
   if (box.dataset.ids !== ids) { box.textContent = ""; box.dataset.ids = ids; }
-  pn.t.forEach(([nick, pos, size, ex, rec, rc, all, today]) => {
+  pn.t.forEach(([nick, pos, size, ex, rec, rc, all, today, heat, mode]) => {
     let row = box.querySelector(`[data-n="${CSS.escape(nick)}"]`);
     if (!row) {
       row = document.createElement("div"); row.className = "trow"; row.dataset.n = nick;
-      row.innerHTML = '<div class="tnm"></div><div class="cl rec"></div><div class="cl tod"></div><div class="cl s all"></div>' +
+      row.innerHTML = '<div class="tnm"><span class="hd"></span><span class="nm"></span><span class="tmode"></span></div><div class="cl rec"></div><div class="cl tod"></div><div class="cl s all"></div>' +
         '<div class="trsel"><label>Position<select class="sp"></select></label><label>Size<select class="ss"></select></label><label>Rule set (proven)<select class="se"></select></label></div>';
-      row.querySelector(".tnm").textContent = nick;
+      row.querySelector(".nm").textContent = nick;
       for (const c of ["sp", "ss", "se"]) row.querySelector("." + c).addEventListener("change", e => panelChanged(nick, c, e.target.value));
       box.appendChild(row);
     }
+    if (!pdirty) box.appendChild(row);   // v22: the PC's order (Main, 2nd ON, green, yellow, red) - not while you are editing
+    row.querySelector(".hd").className = "hd " + (heat || "none");
+    const tm = row.querySelector(".tmode"); tm.textContent = mode || "";
+    tm.className = "tmode" + (mode === "Auto ON" ? " on" : mode === "Waiting slot" ? " wait" : "");
     const rl = row.querySelector(".rec"); rl.textContent = rec; rl.className = "cl rec c" + rc;
     cline(row.querySelector(".tod"), (today[0] || today[1]) ? [["Today ", "cd"], [`${today[0]}W`, "cg"], [" · ", "cd"], [`${today[1]}L`, "cr"], [" · ", "cd"], [fmt(today[2], 3), today[2] > 0 ? "cg" : today[2] < 0 ? "cr" : "cd"]] : [["Today: no trades yet", "cd"]]);
     cline(row.querySelector(".all"), all ? [[`${all[0]} W`, "cg"], [" · ", "cd"], [`${all[1]} L`, "cr"], [`  (${all[2]}%) ${all[3]}`, "cd"]] : []);
@@ -554,6 +606,7 @@ function renderPanel(){
   });
   const lock = !sellKey;   // v11: controls still send while phone updates are paused (the PC usually is online)
   for (const el of document.querySelectorAll("#pnl select, #pnl button")) el.disabled = lock;
+  if (pn.mt == null) $("c-mt").disabled = true;   // v22: an older PC wallet cannot take Max traders from the phone
   if (!sellKey && !cmdWait) pmsg("View only: to control ST6 from this phone, tap 'Phone sell setup' on the PC wallet and scan the QR.", "var(--dim)");
   else if (stale && !cmdWait) pmsg("No update from the PC for 45+ min (usually the free daily message limit). Requests still reach the PC, but its answer may not show here.", "var(--gold)");
 }
@@ -567,21 +620,89 @@ function panelChanged(nick, c, v){
       for (const r of $("trs").querySelectorAll(".trow")) if (r.querySelector(".sp").value === "2nd") r.querySelector(".se").value = v;
   }
 }
-for (const id of ["c-pct", "c-cap", "c-mx", "c-rb", "c-sl"]) $(id).addEventListener("change", () => panelChanged());
+for (const id of ["c-pct", "c-cap", "c-mt", "c-mx", "c-rb", "c-sl"]) $(id).addEventListener("change", () => panelChanged());
+$("c-mt").addEventListener("change", () => { $("mtnote").textContent = `Main + up to ${$("c-mt").value} 2nd traders at once · 2nd traders may fill every open slot but one (kept for Main)`; });
 $("b-save").addEventListener("click", () => {
   const t = {}, mains = [], co = [];
   for (const r of $("trs").querySelectorAll(".trow")) {
     const v = [r.querySelector(".sp").value, r.querySelector(".ss").value, r.querySelector(".se").value];
     t[r.dataset.n] = v; if (v[0] === "Main") mains.push(r.dataset.n); if (v[0] === "2nd") co.push(r.dataset.n);
   }
-  if (mains.length !== 1) { pmsg("Pick exactly ONE Main trader", "var(--red)"); return; }
+  if (mains.length > 1) { pmsg("Pick ONE Main trader (or none)", "var(--red)"); return; }   // v22: No Main allowed (same as the PC)
   const q = { t, pct: +$("c-pct").value, cap: +$("c-cap").value, mx: +$("c-mx").value, rb: +$("c-rb").value, sl: +$("c-sl").value };
+  if (feed && feed.pn && feed.pn.mt != null) q.mt = +$("c-mt").value;
   const sel = id => $(id).options[$(id).selectedIndex].textContent;
   sendCmd("save", JSON.stringify(q), "Save"); return;   // v12: Save at once - no confirm box
   askConfirm("Save settings?",
     `Main: ${mains[0]} (${t[mains[0]][2]})\n2nd: ${co.join(", ") || "none"}${co.length ? " (" + t[co[0]][2] + ")" : ""}\n` +
     `Base buy ${sel("c-pct")} · cap ${sel("c-cap")} · max open ${q.mx} · re-buy ${sel("c-rb")} · stop ${sel("c-sl")}\n\nSave and restart ST6 (~15 s)?`,
     "SAVE", "var(--forest)", () => sendCmd("save", JSON.stringify(q), "Save"));
+});
+// ---------------------------------------------------------------- v22 TRANSFER OUT (same as the PC; the PC signs and sends)
+const XFEE = 5000;
+let xMode = "amt";
+function xInfo(){ return feed && feed.pn && feed.pn.x; }
+function xBal(){ return chainBal != null ? chainBal : (feed && feed.bal); }
+function renderXfer(){
+  const x = xInfo(), sel = $("x-ad");
+  if (!x) {
+    $("xres").textContent = ""; $("xlim").textContent = "Update the PC wallet to v1.7e to send from the phone.";
+    for (const el of document.querySelectorAll("#xf select, #xf input, #xf button")) el.disabled = true;
+    return;
+  }
+  $("xres").textContent = `keeps ${x.rs} SOL for trading`;
+  const keep = sel.value, want = JSON.stringify(x.ad);
+  if (sel.dataset.ad !== want) {
+    sel.textContent = ""; sel.dataset.ad = want;
+    x.ad.forEach(([name, sh], i) => { const o = document.createElement("option"); o.value = String(i); o.textContent = `${name}  ·  ${sh}`; sel.appendChild(o); });
+    if (!x.ad.length) { const o = document.createElement("option"); o.value = ""; o.textContent = "no saved addresses - add one on the PC"; sel.appendChild(o); }
+    if ([...sel.options].some(o => o.value === keep)) sel.value = keep;
+  }
+  const left = Math.max(0, x.cap - x.used);
+  const lockMin = x.lock ? Math.max(1, Math.ceil((x.lock - Date.now() / 1000) / 60)) : 0;
+  $("xlim").textContent = !x.pin ? "Phone transfers are OFF - set a PIN on the PC ('Phone transfer PIN' above Holdings)."
+    : lockMin ? `Locked for ${lockMin} min after 3 wrong PINs.` : `Phone limit today: ${left.toFixed(3)} of ${x.cap} SOL left`;
+  const off = !sellKey || !x.pin || !!lockMin || !x.ad.length || !!(cmdWait && cmdWait.what === "Transfer");
+  for (const el of document.querySelectorAll("#xf select, #xf input, #xf button")) el.disabled = off;
+  if (!sellKey && !$("xmsg").textContent) xmsg("View only: scan 'Phone sell setup' on the PC first.", "var(--dim)");
+}
+function xFill(kind){
+  const x = xInfo(), b = xBal(); if (!x || b == null) return;
+  const rs = Math.round(x.rs * 1e9);
+  const amt = kind === "max" ? b - rs - XFEE : b - Math.max(rs, feed.day0 || 0) - XFEE;
+  $("x-amt").value = (Math.max(0, amt) / 1e9).toFixed(6); xMode = kind;
+}
+$("x-pr").addEventListener("click", () => xFill("profits"));
+$("x-mx").addEventListener("click", () => xFill("max"));
+$("x-amt").addEventListener("input", () => { xMode = "amt"; });
+$("x-send").addEventListener("click", () => {
+  const x = xInfo(); if (!x) return;
+  const i = +$("x-ad").value, ad = x.ad[i];
+  if (!ad) { xmsg("Pick a saved address first.", "var(--red)"); return; }
+  const v = parseFloat($("x-amt").value);
+  if (!(v > 0)) { xmsg("Type an amount in SOL (or tap Profits / Max).", "var(--red)"); return; }
+  const lam = Math.round(v * 1e9), b = xBal();
+  const leftAfter = b != null ? (b - lam - XFEE) / 1e9 : null;
+  const exact = xMode === "amt" ? "" : `\n(${xMode === "max" ? "Max" : "Profits"}: the PC works out the exact amount when it sends)`;
+  askConfirm("Send SOL?",
+    `Send ${v.toFixed(6)} SOL${feed && feed.px ? ` (≈ $${(v * feed.px).toFixed(2)})` : ""}${exact}\n\nto: ${ad[0]}  ·  ${ad[1]}\n` +
+    (leftAfter != null ? `Left in the wallet: ≈ ${leftAfter.toFixed(4)} SOL\n` : "") + `\nType your PIN. This cannot be undone.`,
+    "SEND", "var(--green)", null);
+  $("m-pin").style.display = "block"; $("m-pin").value = "";
+  confirmFn = async () => {
+    const pin = $("m-pin").value.trim(); $("m-pin").value = ""; $("m-pin").style.display = "none";
+    if (!/^[0-9]{4,8}$/.test(pin)) { xmsg("PIN is 4-8 digits - nothing sent.", "var(--red)"); return; }
+    try {
+      xmsg("Checking PIN…", "var(--dim)");
+      const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pin), "PBKDF2", false, ["deriveBits"]);
+      const dk = await crypto.subtle.deriveBits({ name: "PBKDF2", salt: unhex(x.pin.salt), iterations: x.pin.it, hash: "SHA-256" }, base, 256);
+      const n = newNonce();
+      const hk = await crypto.subtle.importKey("raw", dk, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+      const pp = hex(await crypto.subtle.sign("HMAC", hk, new TextEncoder().encode(`xfer|${n}`)));
+      sendCmd("xfer", JSON.stringify({ i, a: ad[1], m: xMode, l: xMode === "amt" ? lam : 0, pp }), "Transfer", n);
+    } catch(e) { xmsg("Transfer NOT sent: " + e.message, "var(--red)"); }
+  };
+  setTimeout(() => $("m-pin").focus(), 50);
 });
 $("tg").addEventListener("click", () => {
   const pn = feed && feed.pn; if (!pn) return;
