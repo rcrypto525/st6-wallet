@@ -194,7 +194,7 @@ let sellKey = store.get("sts_key") || "";
 let feed = null, chainBal = null, soundOn = false, actx = null;
 let seen = new Set(JSON.parse(store.get("sts_seen") || "[]"));
 let firstFeed = true;
-const diag = { feed: "not tried", rpc: "not tried", v: "v26", sell: "", live: "" };
+const diag = { feed: "not tried", rpc: "not tried", v: "v27", sell: "", live: "" };
 function showDiag(){ // shown only while the PC feed has a problem (the public balance lookup is optional: the PC sends the balance too)
   const e = document.getElementById("diag"); if (!e) return;
   e.textContent = diag.feed.startsWith("OK") ? (esOK || !topic ? "" : `${diag.v} · live link: ${diag.live || "starting"} (checking every 15 s meanwhile)`) : `check ${diag.v} · feed: ${diag.feed}`;
@@ -775,16 +775,21 @@ async function tick(force){
   rpcBalance().then(b => { if (b != null) { chainBal = b; render(); } showDiag(); });
 }
 // v23: update itself - a newer version on GitHub reloads the app (never while you are editing, sending or confirming)
-const APPV = "v26"; let verAt = 0;
+const APPV = "v27"; let verAt = 0, updReady = false;
+// v27 (RD 12-12 21:50 "not making sounds"): a reload re-locks the phone's sound until the next tap, so a new version is
+// loaded only while the app is in the background (or when you open it) - never while you are watching it
 async function checkVersion(){
   if (Date.now() - verAt < 120000) return; verAt = Date.now();
   try {
     const t = (await (await fetch("version.txt?" + Date.now(), { cache: "no-store" })).text()).trim();
-    if (/^v\d+$/.test(t) && t !== APPV && !pdirty && !cmdWait && $("modal").style.display !== "flex" && !$("x-amt").value) location.reload();
+    if (/^v\d+$/.test(t) && t !== APPV) updReady = true;
   } catch(e) {}
 }
 setInterval(() => { if (document.visibilityState === "visible") checkVersion(); }, 30000);
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { verAt = 0; checkVersion(); } });
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden" && updReady && !pdirty && !cmdWait && $("modal").style.display !== "flex" && !$("x-amt").value) location.reload();
+  if (document.visibilityState === "visible") { verAt = 0; checkVersion(); }
+});
 if (topic) { showApp(); tick(true); } else showSetup();
 checkVersion();
 setInterval(() => { if (topic && document.visibilityState === "visible") tick(); }, 10000);
