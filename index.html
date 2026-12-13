@@ -194,7 +194,7 @@ let sellKey = store.get("sts_key") || "";
 let feed = null, chainBal = null, soundOn = false, actx = null;
 let seen = new Set(JSON.parse(store.get("sts_seen") || "[]"));
 let firstFeed = true;
-const diag = { feed: "not tried", rpc: "not tried", v: "v25", sell: "", live: "" };
+const diag = { feed: "not tried", rpc: "not tried", v: "v26", sell: "", live: "" };
 function showDiag(){ // shown only while the PC feed has a problem (the public balance lookup is optional: the PC sends the balance too)
   const e = document.getElementById("diag"); if (!e) return;
   e.textContent = diag.feed.startsWith("OK") ? (esOK || !topic ? "" : `${diag.v} · live link: ${diag.live || "starting"} (checking every 15 s meanwhile)`) : `check ${diag.v} · feed: ${diag.feed}`;
@@ -667,7 +667,7 @@ function renderXfer(){
     if ([...sel.options].some(o => o.value === keep)) sel.value = keep;
   }
   const cur = x.ad[+sel.value];   // v25: the button shows "Wallet: <name>" - the address only inside the list
-  $("x-adt").textContent = cur && sel.value !== "" ? `Wallet:  ${cur[0]}` : "Wallet";
+  $("x-adt").textContent = "Wallet";   // v26: just "Wallet" - names + addresses only in the open list
   const left = Math.max(0, x.cap - x.used);
   const lockMin = x.lock ? Math.max(1, Math.ceil((x.lock - Date.now() / 1000) / 60)) : 0;
   $("xlim").textContent = !x.pin ? "Phone transfers are OFF - set a PIN on the PC ('Phone transfer PIN' above Holdings)."
@@ -775,7 +775,7 @@ async function tick(force){
   rpcBalance().then(b => { if (b != null) { chainBal = b; render(); } showDiag(); });
 }
 // v23: update itself - a newer version on GitHub reloads the app (never while you are editing, sending or confirming)
-const APPV = "v25"; let verAt = 0;
+const APPV = "v26"; let verAt = 0;
 async function checkVersion(){
   if (Date.now() - verAt < 120000) return; verAt = Date.now();
   try {
