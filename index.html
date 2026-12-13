@@ -91,6 +91,7 @@ select:disabled{opacity:.6}
 #xf .xb{font-size:14px;padding:9px 10px;border-radius:7px;background:#2a3038;border:0;color:var(--ink)}
 #xf .xsend{font-size:15px;font-weight:800;padding:9px 16px;border-radius:7px;border:0;background:var(--green);color:#111}
 #xf button:disabled,#xf input:disabled{opacity:.5}
+#x-ad{padding-right:30px;background-image:linear-gradient(45deg,transparent 50%,var(--ink) 50%),linear-gradient(135deg,var(--ink) 50%,transparent 50%);background-position:calc(100% - 19px) 55%,calc(100% - 13px) 55%;background-size:6px 6px;background-repeat:no-repeat}
 #xmsg{min-height:16px;margin-top:6px;word-break:break-word}
 #xmsg a{color:var(--blue)}
 #m-pin{display:none;width:100%;margin-top:12px;font-size:22px;letter-spacing:6px;text-align:center;padding:10px;border-radius:9px;border:1px solid #444;background:var(--bg);color:var(--ink)}
@@ -149,7 +150,7 @@ select:disabled{opacity:.6}
   <div id="trades"><div class="empty">Waiting for the first update from your PC…</div></div>
   <div class="card" id="xf" style="margin-top:14px">
     <div class="xtop"><div class="lab" style="font-weight:700">TRANSFER OUT</div><div class="lab" id="xres">keeps — SOL for trading</div></div>
-    <select id="x-ad" style="margin-top:8px"></select>
+    <label class="lab" style="display:block;margin-top:8px">Wallet<select id="x-ad"></select></label>
     <div class="xrow"><span class="lab" style="font-size:13px">SOL</span><input id="x-amt" inputmode="decimal" autocomplete="off" placeholder="0.0"><button class="xb" id="x-pr">Profits</button><button class="xb" id="x-mx">Max</button><button class="xsend" id="x-send">SEND</button></div>
     <div class="small" id="xlim" style="color:var(--dim);margin-top:6px">—</div>
     <div class="small" id="xmsg"></div>
@@ -186,7 +187,7 @@ let sellKey = store.get("sts_key") || "";
 let feed = null, chainBal = null, soundOn = false, actx = null;
 let seen = new Set(JSON.parse(store.get("sts_seen") || "[]"));
 let firstFeed = true;
-const diag = { feed: "not tried", rpc: "not tried", v: "v22", sell: "", live: "" };
+const diag = { feed: "not tried", rpc: "not tried", v: "v23", sell: "", live: "" };
 function showDiag(){ // shown only while the PC feed has a problem (the public balance lookup is optional: the PC sends the balance too)
   const e = document.getElementById("diag"); if (!e) return;
   e.textContent = diag.feed.startsWith("OK") ? (esOK || !topic ? "" : `${diag.v} · live link: ${diag.live || "starting"} (checking every 15 s meanwhile)`) : `check ${diag.v} · feed: ${diag.feed}`;
@@ -749,7 +750,19 @@ async function tick(force){
   });
   rpcBalance().then(b => { if (b != null) { chainBal = b; render(); } showDiag(); });
 }
+// v23: update itself - a newer version on GitHub reloads the app (never while you are editing, sending or confirming)
+const APPV = "v23"; let verAt = 0;
+async function checkVersion(){
+  if (Date.now() - verAt < 120000) return; verAt = Date.now();
+  try {
+    const t = (await (await fetch("version.txt?" + Date.now(), { cache: "no-store" })).text()).trim();
+    if (/^v\d+$/.test(t) && t !== APPV && !pdirty && !cmdWait && $("modal").style.display !== "flex" && !$("x-amt").value) location.reload();
+  } catch(e) {}
+}
+setInterval(() => { if (document.visibilityState === "visible") checkVersion(); }, 30000);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { verAt = 0; checkVersion(); } });
 if (topic) { showApp(); tick(true); } else showSetup();
+checkVersion();
 setInterval(() => { if (topic && document.visibilityState === "visible") tick(); }, 10000);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { tick(Date.now() - lastFeedT >= 20000); } else { stopLive(); } });   // v20: the live stream reopens when the app is back on screen
 let deferred = null;
