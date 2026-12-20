@@ -71,7 +71,8 @@ select{width:100%;margin-top:3px;font-size:14px;padding:8px 6px;border-radius:7p
 select:disabled{opacity:.6}
 .cu{font-weight:700;font-size:15px;margin-top:9px}
 .trow,.srow{border-top:1px solid #262C35;padding:9px 0 4px;margin-top:8px}
-.hd.scan{background:#378ADD}.sown{color:#7fb8f0;font-size:12px;font-weight:600;margin-left:6px}
+.hd.scan{background:#378ADD}
+.srow{border:2px solid #378ADD;border-radius:8px;padding:9px 8px 4px}.sown{color:#7fb8f0;font-size:12px;font-weight:600;margin-left:6px}
 .tnm{font-weight:700;font-size:15px}
 .trsel{display:grid;grid-template-columns:1fr .7fr 2fr;gap:6px;margin-top:6px}
 .cl{font-size:12px;margin-top:2px}.cl.s{font-size:11px}
@@ -197,7 +198,7 @@ let sellKey = store.get("sts_key") || "";
 let feed = null, chainBal = null, soundOn = false, actx = null;
 let seen = new Set(JSON.parse(store.get("sts_seen") || "[]"));
 let firstFeed = true;
-const diag = { feed: "not tried", rpc: "not tried", v: "v34", sell: "", live: "" };
+const diag = { feed: "not tried", rpc: "not tried", v: "v35", sell: "", live: "" };
 function showDiag(){ // shown only while the PC feed has a problem (the public balance lookup is optional: the PC sends the balance too)
   const e = document.getElementById("diag"); if (!e) return;
   e.textContent = diag.feed.startsWith("OK") ? (esOK || !topic ? "" : `${diag.v} · live link: ${diag.live || "starting"} (checking every 15 s meanwhile)`) : `check ${diag.v} · feed: ${diag.feed}`;
@@ -660,10 +661,7 @@ function renderScan(pn, box){
     row.querySelector(".sp").addEventListener("change", send);
     row.querySelector(".ss").addEventListener("change", send);
   }
-  const rows = [...box.querySelectorAll(".trow")];
-  let after = null;
-  for (const r of rows) { const v = r.querySelector(".sp").value; if (v === "Main" || v === "2nd") after = r; }
-  if (!pdirty || !row.parentNode) box.insertBefore(row, after ? after.nextSibling : box.firstChild);
+  if (box.firstChild !== row) box.insertBefore(row, box.firstChild);   // v35 (RD 12-19 23:36) ALWAYS the top row, every copied trader below it
   row.querySelector(".nm").textContent = sc.name || "ST6 BOT";   // v34 (RD 12-19 22:08 "rename")
   row.querySelector(".hd").className = "hd " + (sc.on ? "scan" : "none");
   const lv = sc.live || [0, 0, 0], pp = sc.paper || [0, 0, 0];
@@ -832,7 +830,7 @@ async function tick(force){
   rpcBalance().then(b => { if (b != null) { chainBal = b; render(); } showDiag(); });
 }
 // v23: update itself - a newer version on GitHub reloads the app (never while you are editing, sending or confirming)
-const APPV = "v34"; let verAt = 0, updReady = false;
+const APPV = "v35"; let verAt = 0, updReady = false;
 // v27 (RD 12-12 21:50 "not making sounds"): a reload re-locks the phone's sound until the next tap, so a new version is
 // loaded only while the app is in the background (or when you open it) - never while you are watching it
 async function checkVersion(){
