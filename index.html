@@ -181,6 +181,7 @@ select:disabled{opacity:.6}
 const BURNER = "84ys2H2syr9G4xLnnDJXTGXQNQ6weaSuoC44suaZ9xy5"; // public address only - never a key
 const RPCS = ["https://api.mainnet-beta.solana.com", "https://solana-rpc.publicnode.com"];
 const NICE = 30, BIG = 50, LIVE_SOUND = 2, STALE_MIN = 45; // v10: LIVE wins +2..49% = NICE WIN, +50% up = BIG WIN (as the PC wallet v1.6d)
+const RELAY = "https://st6-relay.rcrypto525.workers.dev";   // v30 (RD 12-19): ntfy refuses messages sent from web pages, so SELL / Restart / Stop / on-off / Save go through RD's own Cloudflare relay
 const SOUNDS = { nice: "nice_win.wav", big: "epic_win_cash.wav", loss: "loss_piano.wav", hold: "hold_chime.wav" };   // v28: hold = gentle chime while a coin is open   // v17: loss = minor piano down
 const sbuf = {};   // v18 fix: v17 hid this line behind a comment, so no sound could load // v8 (12-06): the PC sends a heartbeat every 30 min (ntfy free daily limit)
 const $ = id => document.getElementById(id);
@@ -195,7 +196,7 @@ let sellKey = store.get("sts_key") || "";
 let feed = null, chainBal = null, soundOn = false, actx = null;
 let seen = new Set(JSON.parse(store.get("sts_seen") || "[]"));
 let firstFeed = true;
-const diag = { feed: "not tried", rpc: "not tried", v: "v29", sell: "", live: "" };
+const diag = { feed: "not tried", rpc: "not tried", v: "v30", sell: "", live: "" };
 function showDiag(){ // shown only while the PC feed has a problem (the public balance lookup is optional: the PC sends the balance too)
   const e = document.getElementById("diag"); if (!e) return;
   e.textContent = diag.feed.startsWith("OK") ? (esOK || !topic ? "" : `${diag.v} · live link: ${diag.live || "starting"} (checking every 15 s meanwhile)`) : `check ${diag.v} · feed: ${diag.feed}`;
@@ -507,7 +508,7 @@ $("m-yes").addEventListener("click", async () => {
   try {
     const ts = Date.now(), n = hex(crypto.getRandomValues(new Uint8Array(8)));
     const body = JSON.stringify({ v: 1, mint, ts, n, sig: await signCmd(mint, ts, n) });
-    const r = await tfetch(`https://ntfy.sh/${await cmdTopic()}`, { method: "POST", body }, 10000);
+    const r = await tfetch(`${RELAY}/${await cmdTopic()}`, { method: "POST", body }, 10000);
     if (!r.ok) throw new Error("ntfy HTTP " + r.status);
     sentAt[mint] = Date.now();
     diag.sell = "sent";
@@ -536,7 +537,7 @@ async function sendCmd(k, p, what, n0){
   try {
     const ts = Date.now(), n = n0 || newNonce();
     const body = JSON.stringify({ v: 2, k, p, ts, n, sig: await signCmd2(k, p, ts, n) });
-    const r = await tfetch(`https://ntfy.sh/${await cmdTopic()}`, { method: "POST", body }, 10000);
+    const r = await tfetch(`${RELAY}/${await cmdTopic()}`, { method: "POST", body }, 10000);
     if (!r.ok) throw new Error("ntfy HTTP " + r.status);
     cmdWait = { n, what, t: Date.now() }; fastUntil = Date.now() + 150000;   // read the PC's answer every 20 s for 2.5 min
     say(`${what}: sent · waiting for the PC to confirm (up to ~1 min)…`);
@@ -789,7 +790,7 @@ async function tick(force){
   rpcBalance().then(b => { if (b != null) { chainBal = b; render(); } showDiag(); });
 }
 // v23: update itself - a newer version on GitHub reloads the app (never while you are editing, sending or confirming)
-const APPV = "v29"; let verAt = 0, updReady = false;
+const APPV = "v30"; let verAt = 0, updReady = false;
 // v27 (RD 12-12 21:50 "not making sounds"): a reload re-locks the phone's sound until the next tap, so a new version is
 // loaded only while the app is in the background (or when you open it) - never while you are watching it
 async function checkVersion(){
