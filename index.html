@@ -119,7 +119,7 @@ select:disabled{opacity:.6}
   <div class="title"><span>Seal Team Six Wallet</span><button id="snd" aria-label="Turn on win sounds">🔇 sounds off</button></div>
   <div class="bal" id="bal">— SOL</div>
   <div class="row"><span id="usd">≈ $—</span><span id="day">today —</span></div>
-  <div class="pills"><span class="pill" id="mode" style="background:#555">—</span><span id="alive" class="small" style="margin:0">● waiting for PC…</span></div>
+  <div class="pills"><span class="pill" id="mode" style="background:#555">—</span><span id="alive" class="small" style="margin:0">● waiting for PC…</span><span id="split" class="small" style="margin:0 0 0 auto"></span></div>
   <div class="warn" id="warn"></div>
   <div class="card" id="pnl">
     <div class="ptop">
@@ -197,7 +197,7 @@ let sellKey = store.get("sts_key") || "";
 let feed = null, chainBal = null, soundOn = false, actx = null;
 let seen = new Set(JSON.parse(store.get("sts_seen") || "[]"));
 let firstFeed = true;
-const diag = { feed: "not tried", rpc: "not tried", v: "v32", sell: "", live: "" };
+const diag = { feed: "not tried", rpc: "not tried", v: "v33", sell: "", live: "" };
 function showDiag(){ // shown only while the PC feed has a problem (the public balance lookup is optional: the PC sends the balance too)
   const e = document.getElementById("diag"); if (!e) return;
   e.textContent = diag.feed.startsWith("OK") ? (esOK || !topic ? "" : `${diag.v} · live link: ${diag.live || "starting"} (checking every 15 s meanwhile)`) : `check ${diag.v} · feed: ${diag.feed}`;
@@ -398,6 +398,12 @@ function render(){
   const ok = f.alive && ageMin <= STALE_MIN;
   $("alive").textContent = ok ? "● ST6 running" : (ageMin > STALE_MIN ? "● no update from PC" : "● ST6 NOT RUNNING");
   $("alive").style.color = ok ? "var(--green)" : "var(--red)";
+  try {   // v33 (RD 12-19 22:00): "copying ± · own picks ±" next to LIVE / ST6 running, same as the PC wallet
+    const sc = f && f.pn && f.pn.sc, tod = f && f.stats && f.stats.today;
+    if (sc && tod) { const own = (sc.live || [0, 0, 0])[2], cp = tod[2] - own;
+      cline($("split"), [["copying ", "cd"], [fmt(cp, 3), cp > 0 ? "cg" : cp < 0 ? "cr" : "cd"], ["  ·  own picks ", "cd"], [fmt(own, 3), own > 0 ? "cg" : own < 0 ? "cr" : "cd"]]); }
+    else $("split").textContent = "";
+  } catch(e) {}
   $("warn").style.display = ok ? "none" : "block";
   $("warn").textContent = ageMin > STALE_MIN ? `No update from your PC for ${Math.round(ageMin)} min - usually the free daily message limit (it resets 4 pm PT), sometimes the PC or its internet is off. The balance above is live from the blockchain. Holdings below may be out of date.` : "ST6 has stopped reporting - it is not trading. Check the PC.";
   renderPanel();
@@ -825,7 +831,7 @@ async function tick(force){
   rpcBalance().then(b => { if (b != null) { chainBal = b; render(); } showDiag(); });
 }
 // v23: update itself - a newer version on GitHub reloads the app (never while you are editing, sending or confirming)
-const APPV = "v32"; let verAt = 0, updReady = false;
+const APPV = "v33"; let verAt = 0, updReady = false;
 // v27 (RD 12-12 21:50 "not making sounds"): a reload re-locks the phone's sound until the next tap, so a new version is
 // loaded only while the app is in the background (or when you open it) - never while you are watching it
 async function checkVersion(){
