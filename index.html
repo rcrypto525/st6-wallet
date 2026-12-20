@@ -198,7 +198,7 @@ let sellKey = store.get("sts_key") || "";
 let feed = null, chainBal = null, soundOn = false, actx = null;
 let seen = new Set(JSON.parse(store.get("sts_seen") || "[]"));
 let firstFeed = true;
-const diag = { feed: "not tried", rpc: "not tried", v: "v35", sell: "", live: "" };
+const diag = { feed: "not tried", rpc: "not tried", v: "v36", sell: "", live: "" };
 function showDiag(){ // shown only while the PC feed has a problem (the public balance lookup is optional: the PC sends the balance too)
   const e = document.getElementById("diag"); if (!e) return;
   e.textContent = diag.feed.startsWith("OK") ? (esOK || !topic ? "" : `${diag.v} · live link: ${diag.live || "starting"} (checking every 15 s meanwhile)`) : `check ${diag.v} · feed: ${diag.feed}`;
@@ -362,15 +362,22 @@ function mergedTr(f){
   return res.sort((a, b) => a[0] < b[0] ? 1 : a[0] > b[0] ? -1 : 0).slice(0, 15);
 }
 async function readFeed(){
+  // v36 (RD 12-20 08:16 "no update from PC for 45 min" on both phones while the PC sent OK every minute): the paid ntfy
+  // account sends ~75 feed updates an hour, so "since=12h" made every check download ~2 MB and cell data hit the 8 s
+  // limit. Now: only the last 20 min (the PC heartbeat is 10 min); the full 12 h only if those 20 min hold nothing.
+  const f20 = await readFeedSince("20m", 8000);
+  return f20 || await readFeedSince("12h", 25000);
+}
+async function readFeedSince(since, ms){
   try {
-    const r = await tfetch(`https://ntfy.sh/${encodeURIComponent(topic)}-feed/json?poll=1&since=12h`, { cache:"no-store" });
+    const r = await tfetch(`https://ntfy.sh/${encodeURIComponent(topic)}-feed/json?poll=1&since=${since}`, { cache:"no-store" }, ms);
     const txt = await r.text();
     if (!r.ok) { diag.feed = `HTTP ${r.status} ${txt.slice(0,60)}`; return null; }
     const lines = txt.trim() ? txt.trim().split("\n") : [];
     for (let i = lines.length - 1; i >= 0; i--) {
-      try { const ev = JSON.parse(lines[i]); if (ev.event === "message" && ev.message) { const b = JSON.parse(ev.message); if (b && b.v === 1) { diag.feed = `OK (${lines.length} msgs)`; return b; } } } catch(e) {}
+      try { const ev = JSON.parse(lines[i]); if (ev.event === "message" && ev.message) { const b = JSON.parse(ev.message); if (b && b.v === 1) { diag.feed = `OK (${lines.length} msgs, ${since})`; return b; } } } catch(e) {}
     }
-    diag.feed = `reached ntfy, but 0 updates from the PC in 12 h (${lines.length} lines)`;
+    diag.feed = `reached ntfy, but 0 updates from the PC in ${since} (${lines.length} lines)`;
   } catch(e) { diag.feed = `${e.name}: ${e.message}`.slice(0,120); }
   return null;
 }
@@ -830,7 +837,7 @@ async function tick(force){
   rpcBalance().then(b => { if (b != null) { chainBal = b; render(); } showDiag(); });
 }
 // v23: update itself - a newer version on GitHub reloads the app (never while you are editing, sending or confirming)
-const APPV = "v35"; let verAt = 0, updReady = false;
+const APPV = "v36"; let verAt = 0, updReady = false;
 // v27 (RD 12-12 21:50 "not making sounds"): a reload re-locks the phone's sound until the next tap, so a new version is
 // loaded only while the app is in the background (or when you open it) - never while you are watching it
 async function checkVersion(){
