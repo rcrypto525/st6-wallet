@@ -126,6 +126,7 @@ select:disabled{opacity:.6}
       <div><div class="pb" id="bot">ST6 trading: —</div><div class="small" id="bot2">waiting for the PC…</div></div>
       <div class="pbtns"><button id="b-rs">⟳ Restart</button><button id="b-stop" class="redb">Stop + sell all</button></div>
     </div>
+    <div class="small" id="pmsgt"></div>
     <div class="g3">
       <label>Base buy<select id="c-pct"></select></label>
       <label>Daily loss cap<select id="c-cap"></select></label>
@@ -194,7 +195,7 @@ let sellKey = store.get("sts_key") || "";
 let feed = null, chainBal = null, soundOn = false, actx = null;
 let seen = new Set(JSON.parse(store.get("sts_seen") || "[]"));
 let firstFeed = true;
-const diag = { feed: "not tried", rpc: "not tried", v: "v28", sell: "", live: "" };
+const diag = { feed: "not tried", rpc: "not tried", v: "v29", sell: "", live: "" };
 function showDiag(){ // shown only while the PC feed has a problem (the public balance lookup is optional: the PC sends the balance too)
   const e = document.getElementById("diag"); if (!e) return;
   e.textContent = diag.feed.startsWith("OK") ? (esOK || !topic ? "" : `${diag.v} · live link: ${diag.live || "starting"} (checking every 15 s meanwhile)`) : `check ${diag.v} · feed: ${diag.feed}`;
@@ -523,7 +524,10 @@ async function signCmd2(k, p, ts, n){
   const key = await crypto.subtle.importKey("raw", unhex(sellKey), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   return hex(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`v2|${k}|${p}|${ts}|${n}`)));
 }
-function pmsg(t, col){ $("pmsg").textContent = t; $("pmsg").style.color = col || "var(--gold)"; }
+// v29 (RD 12-19 16:20 "move the message"): the answer shows right under the button you pressed - Restart / Stop / on-off / Reset cap at the top, Save at the bottom
+let pmsgTop = true;
+$("pnl").addEventListener("click", e => { if (e.target.closest("button")) pmsgTop = e.target.closest("#b-save") ? false : true; }, true);
+function pmsg(t, col){ const on = pmsgTop ? "pmsgt" : "pmsg", off = pmsgTop ? "pmsg" : "pmsgt"; $(on).textContent = t; $(on).style.color = col || "var(--gold)"; $(off).textContent = ""; }
 function newNonce(){ return hex(crypto.getRandomValues(new Uint8Array(8))); }
 function xmsg(t, col){ const e = $("xmsg"); e.textContent = t; e.style.color = col || "var(--gold)"; }
 async function sendCmd(k, p, what, n0){
@@ -785,7 +789,7 @@ async function tick(force){
   rpcBalance().then(b => { if (b != null) { chainBal = b; render(); } showDiag(); });
 }
 // v23: update itself - a newer version on GitHub reloads the app (never while you are editing, sending or confirming)
-const APPV = "v28"; let verAt = 0, updReady = false;
+const APPV = "v29"; let verAt = 0, updReady = false;
 // v27 (RD 12-12 21:50 "not making sounds"): a reload re-locks the phone's sound until the next tap, so a new version is
 // loaded only while the app is in the background (or when you open it) - never while you are watching it
 async function checkVersion(){
