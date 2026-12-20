@@ -198,7 +198,7 @@ let sellKey = store.get("sts_key") || "";
 let feed = null, chainBal = null, soundOn = false, actx = null;
 let seen = new Set(JSON.parse(store.get("sts_seen") || "[]"));
 let firstFeed = true;
-const diag = { feed: "not tried", rpc: "not tried", v: "v38", sell: "", live: "" };
+const diag = { feed: "not tried", rpc: "not tried", v: "v39", sell: "", live: "" };
 function showDiag(){ // shown only while the PC feed has a problem (the public balance lookup is optional: the PC sends the balance too)
   const e = document.getElementById("diag"); if (!e) return;
   e.textContent = diag.feed.startsWith("OK") ? (esOK || !topic ? "" : `${diag.v} · live link: ${diag.live || "starting"} (checking every 15 s meanwhile)`) : `check ${diag.v} · feed: ${diag.feed}`;
@@ -515,6 +515,13 @@ function renderHolds(){
     const d = document.createElement("div"); d.className = "hold";
     const top = document.createElement("div"); top.className = "top";
     const nm = document.createElement("span"); nm.className = "nm"; nm.textContent = `${name} · ${set}`;
+    // v39 (RD 12-20 13:27): whose coin it is + how to play it - LONG (48NApait, green) = let it ride, WATCHER (DwtMt, orange) = sell fast
+    if (Array.isArray(h[12]) && h[12][0]) {
+      const tg = document.createElement("span"); const [nk, tt] = h[12];
+      tg.textContent = tt ? `${nk} · ${tt}` : nk;
+      tg.style.cssText = `margin-left:8px;font-size:13px;font-weight:700;color:${tt === "LONG" ? "var(--green)" : tt === "WATCHER" ? "#f0883e" : tt ? "var(--gold)" : "var(--dim)"}`;
+      nm.appendChild(tg);
+    }
     const pc = document.createElement("span"); pc.className = "pc";
     pc.textContent = src === "stale" ? "?" : pct == null ? "…" : `${pct >= 0 ? "+" : ""}${pct.toFixed(1)}%`;
     pc.style.color = pct == null ? "var(--dim)" : pct >= BIG ? "var(--gold)" : pct >= 0 ? "var(--green)" : "var(--red)";
@@ -876,7 +883,7 @@ async function tick(force){
   rpcBalance().then(b => { if (b != null) { chainBal = b; render(); } showDiag(); });
 }
 // v23: update itself - a newer version on GitHub reloads the app (never while you are editing, sending or confirming)
-const APPV = "v38"; let verAt = 0, updReady = false;
+const APPV = "v39"; let verAt = 0, updReady = false;
 // v27 (RD 12-12 21:50 "not making sounds"): a reload re-locks the phone's sound until the next tap, so a new version is
 // loaded only while the app is in the background (or when you open it) - never while you are watching it
 async function checkVersion(){
