@@ -196,7 +196,7 @@ let sellKey = store.get("sts_key") || "";
 let feed = null, chainBal = null, soundOn = false, actx = null;
 let seen = new Set(JSON.parse(store.get("sts_seen") || "[]"));
 let firstFeed = true;
-const diag = { feed: "not tried", rpc: "not tried", v: "v30", sell: "", live: "" };
+const diag = { feed: "not tried", rpc: "not tried", v: "v31", sell: "", live: "" };
 function showDiag(){ // shown only while the PC feed has a problem (the public balance lookup is optional: the PC sends the balance too)
   const e = document.getElementById("diag"); if (!e) return;
   e.textContent = diag.feed.startsWith("OK") ? (esOK || !topic ? "" : `${diag.v} · live link: ${diag.live || "starting"} (checking every 15 s meanwhile)`) : `check ${diag.v} · feed: ${diag.feed}`;
@@ -228,6 +228,7 @@ let holdSrc = null, holdWant = false;
 function holdAlarm(on){
   holdWant = !!on;
   const play = holdWant && soundOn && actx && sbuf.hold && document.visibilityState === "visible";
+  if (play) wakeAudio();
   if (play && !holdSrc) { try { holdSrc = actx.createBufferSource(); holdSrc.buffer = sbuf.hold; holdSrc.loop = true; holdSrc.connect(actx.destination); holdSrc.start(); (window.__played = window.__played || []).push("hold"); } catch(e) { holdSrc = null; } }
   else if (!play && holdSrc) { try { holdSrc.stop(); } catch(e) {} holdSrc = null; }
 }
@@ -247,8 +248,13 @@ async function loadSounds(){   // v10: the same NICE WIN / EPIC WIN sounds as th
     try { const r = await fetch(SOUNDS[k]); sbuf[k] = await actx.decodeAudioData(await r.arrayBuffer()); } catch(e) {}
   }
 }
-function lossSound(){ (window.__played = window.__played || []).push('loss'); if (!soundOn || !actx || !sbuf.loss) return; const src = actx.createBufferSource(); src.buffer = sbuf.loss; src.connect(actx.destination); src.start(); }
+// v31 (RD 12-19 19:48 "no sounds on the cell"): Android pauses the sound engine when the app leaves the screen; every sound,
+// every return to the screen and every tap now wakes it again (it stayed asleep until a new tap on 'sounds')
+function wakeAudio(){ try { if (actx && actx.state !== "running") actx.resume(); } catch(e) {} }
+document.addEventListener("pointerdown", () => { if (soundOn) ensureAudio(); }, true);
+function lossSound(){ (window.__played = window.__played || []).push('loss'); wakeAudio(); if (!soundOn || !actx || !sbuf.loss) return; const src = actx.createBufferSource(); src.buffer = sbuf.loss; src.connect(actx.destination); src.start(); }
 function tune(big){
+  wakeAudio();
   if (!soundOn || !actx) return;
   const b = sbuf[big ? "big" : "nice"];
   if (b) { const src = actx.createBufferSource(); src.buffer = b; src.connect(actx.destination); src.start(); return; }
@@ -790,7 +796,7 @@ async function tick(force){
   rpcBalance().then(b => { if (b != null) { chainBal = b; render(); } showDiag(); });
 }
 // v23: update itself - a newer version on GitHub reloads the app (never while you are editing, sending or confirming)
-const APPV = "v30"; let verAt = 0, updReady = false;
+const APPV = "v31"; let verAt = 0, updReady = false;
 // v27 (RD 12-12 21:50 "not making sounds"): a reload re-locks the phone's sound until the next tap, so a new version is
 // loaded only while the app is in the background (or when you open it) - never while you are watching it
 async function checkVersion(){
@@ -808,7 +814,7 @@ document.addEventListener("visibilitychange", () => {
 if (topic) { showApp(); tick(true); } else showSetup();
 checkVersion();
 setInterval(() => { if (topic && document.visibilityState === "visible") tick(); }, 10000);
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { tick(Date.now() - lastFeedT >= 20000); } else { stopLive(); }  holdAlarm(holdWant); });   // v28: chime pauses off screen, resumes on screen   // v20: the live stream reopens when the app is back on screen
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { wakeAudio(); tick(Date.now() - lastFeedT >= 20000); } else { stopLive(); }  holdAlarm(holdWant); });   // v28: chime pauses off screen, resumes on screen   // v20: the live stream reopens when the app is back on screen
 let deferred = null;
 window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); deferred = e; $("inst").style.display = "block"; });
 $("inst").addEventListener("click", async () => { if (!deferred) return; deferred.prompt(); try { await deferred.userChoice; } catch(e) {} deferred = null; $("inst").style.display = "none"; });
