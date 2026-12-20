@@ -198,7 +198,7 @@ let sellKey = store.get("sts_key") || "";
 let feed = null, chainBal = null, soundOn = false, actx = null;
 let seen = new Set(JSON.parse(store.get("sts_seen") || "[]"));
 let firstFeed = true;
-const diag = { feed: "not tried", rpc: "not tried", v: "v37", sell: "", live: "" };
+const diag = { feed: "not tried", rpc: "not tried", v: "v38", sell: "", live: "" };
 function showDiag(){ // shown only while the PC feed has a problem (the public balance lookup is optional: the PC sends the balance too)
   const e = document.getElementById("diag"); if (!e) return;
   e.textContent = diag.feed.startsWith("OK") ? (esOK || !topic ? "" : `${diag.v} · live link: ${diag.live || "starting"} (checking every 15 s meanwhile)`) : `check ${diag.v} · feed: ${diag.feed}`;
@@ -227,6 +227,22 @@ async function ensureAudio(){
 function setSnd(on){ soundOn = on; store.set("sts_snd", on ? "1" : "0"); $("snd").textContent = on ? "🔊 sounds on" : "🔇 sounds off"; holdAlarm(holdWant); }
 // v28 (RD 12-19 16:11 "gentle chime ... has to play on the android cell"): the chime loops while ST6 holds a coin, stops when it is sold
 let holdSrc = null, holdWant = false;
+// v38 (RD 12-20 12:32 "the trade in progress wav sound does not launch on the cell app"): today's live coins were held 2-51 s
+// but the phone read the PC's holdings once a minute, so it mostly never saw the coin. The PC already sends a "LIVE BUY"
+// alert the instant it buys (same live link as the win/loss sounds): it now starts the hold chime at once, pulls the
+// holdings right away and keeps reading them every 5 s while a coin is held; any newer PC update showing nothing held stops it.
+let buyAt = 0, lastBuyId = "";   // unix s + id of the last LIVE BUY alert (0 = none)
+function liveAlert(ev){
+  if (!ev || ev.event !== "message") return;
+  const age = Date.now()/1000 - (ev.time || 0);
+  if (age > 120) return;   // an old alert from the history - never chime for it
+  if (ev.title === "LIVE BUY") {
+    if (ev.id && ev.id === lastBuyId) return;                    // the same alert again (reconnect) - already handled
+    if (feed && feed.ts >= (ev.time || 0) + 3 && !(feed.h && feed.h.length)) return;   // the PC already reported after this buy: nothing held
+    lastBuyId = ev.id || ""; buyAt = ev.time; fastUntil = Date.now() + 120000; holdAlarm(true); tick(true);
+  }
+  else if (/^(LIVE WIN|LIVE LOSS|NICE WIN|BIG WIN)$/.test(ev.title || "")) { fastUntil = Date.now() + 30000; tick(true); }
+}
 function holdAlarm(on){
   holdWant = !!on;
   const play = holdWant && soundOn && actx && sbuf.hold && document.visibilityState === "visible";
@@ -330,6 +346,7 @@ function startLive(){
     es.onerror = () => { esOK = false; diag.live = "reconnecting"; };
     es.onmessage = e => {
       let ev; try { ev = JSON.parse(e.data); } catch(x) { return; }
+      liveAlert(ev);   // v38: LIVE BUY starts the hold chime at once + pulls the holdings now
       const tr = alertToTr(ev); if (!tr) return;
       const key = `${tr[0]}|${tr[1]}|${tr[2]}|${tr[3].toFixed(4)}`;
       if (!alertTr.some(a => `${a[0]}|${a[1]}|${a[2]}|${a[3].toFixed(4)}` === key)) alertTr.unshift(tr);
@@ -485,7 +502,7 @@ function renderHolds(){
   const stale = (Date.now()/1000 - f.ts)/60 > STALE_MIN;
   $("hh").textContent = (f.hm ? `Holdings (${f.hm})` : "Holdings") + (sellKey ? " · 📱 phone selling ON" : " · phone selling OFF (scan the PC's QR)");
   box.textContent = "";
-  holdAlarm(!stale && f.h.length > 0);   // v28
+  holdAlarm(!stale && (f.h.length > 0 || (buyAt && f.ts < buyAt + 3 && Date.now()/1000 - buyAt < 120)));   // v28 + v38: a LIVE BUY newer than this PC update chimes until the PC reports
   if (!f.h.length) { const e = document.createElement("div"); e.className = "empty"; e.textContent = "Nothing held right now - ST6 buys when the trader it copies buys."; box.appendChild(e); return; }
   for (const h of f.h) {
     const [mint, name, set, cost, opened, sellAt, selling, tok, pcVal, pcPct] = h;
@@ -844,7 +861,8 @@ function celebrate(f){
 let lastFeedT = 0; // v9 (12-06): ask ntfy for the PC feed at most once a minute (2 phones on home Wi-Fi share the PC's ntfy allowance)
 async function tick(force){
   if (!topic) return;
-  const feedDue = force || Date.now() - lastFeedT >= (Date.now() < fastUntil ? 20000 : 60000);   // v10: faster only while a phone request waits for the PC
+  const held = feed && feed.h && feed.h.length > 0;   // v38: every 5 s while a coin is held or right after a buy / sell alert
+  const feedDue = force || Date.now() - lastFeedT >= ((Date.now() < fastUntil || held) ? (held || buyAt ? 5000 : 20000) : 60000);   // v10: faster only while a phone request waits for the PC
   if (feedDue) lastFeedT = Date.now();
   startLive(); keepAwake();
   const alertDue = !esOK && Date.now() - lastAlertPoll >= 15000;   // v20: backup poll while the live stream is down
@@ -858,7 +876,7 @@ async function tick(force){
   rpcBalance().then(b => { if (b != null) { chainBal = b; render(); } showDiag(); });
 }
 // v23: update itself - a newer version on GitHub reloads the app (never while you are editing, sending or confirming)
-const APPV = "v37"; let verAt = 0, updReady = false;
+const APPV = "v38"; let verAt = 0, updReady = false;
 // v27 (RD 12-12 21:50 "not making sounds"): a reload re-locks the phone's sound until the next tap, so a new version is
 // loaded only while the app is in the background (or when you open it) - never while you are watching it
 async function checkVersion(){
@@ -877,6 +895,7 @@ if (topic) { showApp(); tick(true); } else showSetup();
 checkVersion();
 setInterval(() => { if (topic && document.visibilityState === "visible") tick(); }, 10000);
 setInterval(async () => { if (topic && document.visibilityState === "visible" && feed && feed.h && feed.h.length) { await chainPrices(); renderHolds(); } }, 2000);   // v37
+setInterval(() => { if (topic && document.visibilityState === "visible" && (Date.now() < fastUntil || (feed && feed.h && feed.h.length))) tick(); }, 5000);   // v38
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { wakeAudio(); tick(Date.now() - lastFeedT >= 20000); } else { stopLive(); }  holdAlarm(holdWant); });   // v28: chime pauses off screen, resumes on screen   // v20: the live stream reopens when the app is back on screen
 let deferred = null;
 window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); deferred = e; $("inst").style.display = "block"; });
