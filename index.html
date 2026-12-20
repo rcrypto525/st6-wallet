@@ -70,7 +70,8 @@ body{padding:calc(env(safe-area-inset-top) + 14px) 14px calc(env(safe-area-inset
 select{width:100%;margin-top:3px;font-size:14px;padding:8px 6px;border-radius:7px;border:1px solid #333;background:var(--bg);color:var(--ink);-webkit-appearance:none;appearance:none}
 select:disabled{opacity:.6}
 .cu{font-weight:700;font-size:15px;margin-top:9px}
-.trow{border-top:1px solid #262C35;padding:9px 0 4px;margin-top:8px}
+.trow,.srow{border-top:1px solid #262C35;padding:9px 0 4px;margin-top:8px}
+.hd.scan{background:#378ADD}.sown{color:#7fb8f0;font-size:12px;font-weight:600;margin-left:6px}
 .tnm{font-weight:700;font-size:15px}
 .trsel{display:grid;grid-template-columns:1fr .7fr 2fr;gap:6px;margin-top:6px}
 .cl{font-size:12px;margin-top:2px}.cl.s{font-size:11px}
@@ -196,7 +197,7 @@ let sellKey = store.get("sts_key") || "";
 let feed = null, chainBal = null, soundOn = false, actx = null;
 let seen = new Set(JSON.parse(store.get("sts_seen") || "[]"));
 let firstFeed = true;
-const diag = { feed: "not tried", rpc: "not tried", v: "v31", sell: "", live: "" };
+const diag = { feed: "not tried", rpc: "not tried", v: "v32", sell: "", live: "" };
 function showDiag(){ // shown only while the PC feed has a problem (the public balance lookup is optional: the PC sends the balance too)
   const e = document.getElementById("diag"); if (!e) return;
   e.textContent = diag.feed.startsWith("OK") ? (esOK || !topic ? "" : `${diag.v} · live link: ${diag.live || "starting"} (checking every 15 s meanwhile)`) : `check ${diag.v} · feed: ${diag.feed}`;
@@ -633,11 +634,39 @@ function renderPanel(){
     optList(row.querySelector(".ss"), SIZE_OPTS.map(v => [v, v]), size);
     optList(row.querySelector(".se"), pn.ex.map(v => [v, v]), ex);
   });
+  try { renderScan(pn, box); } catch(e) { console.log('scanner row: ' + e); }   // v32 (never breaks the rest of the panel)
   const lock = !sellKey;   // v11: controls still send while phone updates are paused (the PC usually is online)
   for (const el of document.querySelectorAll("#pnl select, #pnl button")) el.disabled = lock;
   if (pn.mt == null) $("c-mt").disabled = true;   // v22: an older PC wallet cannot take Max traders from the phone
   if (!sellKey && !cmdWait) pmsg("View only: to control ST6 from this phone, tap 'Phone sell setup' on the PC wallet and scan the QR.", "var(--dim)");
   else if (stale && !cmdWait) pmsg("No update from the PC for 45+ min (usually the free daily message limit). Requests still reach the PC, but its answer may not show here.", "var(--gold)");
+}
+// v32 (RD 12-19 20:57 "build live scan"): the SCANNER row = ST6's own picks, right under Main + the live 2nd traders.
+// Position Live / Paper and Size apply AT ONCE (request "scan", no Save, no ST6 restart). Not part of Save.
+function renderScan(pn, box){
+  const sc = pn.sc; let row = box.querySelector(".srow");
+  if (!sc) { if (row) row.remove(); return; }
+  if (!row) {
+    row = document.createElement("div"); row.className = "srow";
+    row.innerHTML = '<div class="tnm"><span class="hd"></span><span class="nm">SCANNER</span><span class="sown">own picks</span><span class="tmode">Manual</span></div><div class="cl tod"></div><div class="cl s pap"></div><div class="cl s split"></div>' +
+      '<div class="trsel"><label>Position<select class="sp"></select></label><label>Size (SOL)<select class="ss"></select></label><label>Rule set<select class="se" disabled></select></label></div>';
+    const send = () => sendCmd("scan", JSON.stringify({ on: row.querySelector(".sp").value === "Live", size: +row.querySelector(".ss").value }), "Scanner");
+    row.querySelector(".sp").addEventListener("change", send);
+    row.querySelector(".ss").addEventListener("change", send);
+  }
+  const rows = [...box.querySelectorAll(".trow")];
+  let after = null;
+  for (const r of rows) { const v = r.querySelector(".sp").value; if (v === "Main" || v === "2nd") after = r; }
+  if (!pdirty || !row.parentNode) box.insertBefore(row, after ? after.nextSibling : box.firstChild);
+  row.querySelector(".hd").className = "hd " + (sc.on ? "scan" : "none");
+  const lv = sc.live || [0, 0, 0], pp = sc.paper || [0, 0, 0];
+  cline(row.querySelector(".tod"), (lv[0] || lv[1]) ? [["Live today ", "cd"], [`${lv[0]}W`, "cg"], [" · ", "cd"], [`${lv[1]}L`, "cr"], [" · ", "cd"], [fmt(lv[2], 3), lv[2] > 0 ? "cg" : lv[2] < 0 ? "cr" : "cd"]] : [[sc.on ? "Live today: no trades yet" : "Live: off (paper only)", "cd"]]);
+  cline(row.querySelector(".pap"), [["Paper today ", "cd"], [`${pp[0]}W`, "cg"], [" · ", "cd"], [`${pp[1]}L`, "cr"], [" · ", "cd"], [fmt(pp[2], 3), pp[2] > 0 ? "cg" : pp[2] < 0 ? "cr" : "cd"], [`  at ${sc.size} SOL`, "cd"]]);
+  const tot = feed && feed.stats && feed.stats.today ? feed.stats.today[2] : null;
+  cline(row.querySelector(".split"), tot != null ? [["Today: copying ", "cd"], [fmt(tot - lv[2], 3), tot - lv[2] > 0 ? "cg" : tot - lv[2] < 0 ? "cr" : "cd"], [" · own picks ", "cd"], [fmt(lv[2], 3), lv[2] > 0 ? "cg" : lv[2] < 0 ? "cr" : "cd"]] : []);
+  optList(row.querySelector(".sp"), [["Live", "Live"], ["Paper", "Paper"]], sc.on ? "Live" : "Paper");
+  optList(row.querySelector(".ss"), (sc.sizes || [0.05, 0.1, 0.2]).map(v => [v, String(v)]), sc.size);
+  optList(row.querySelector(".se"), [[sc.exit, sc.exit]], sc.exit);
 }
 function panelChanged(nick, c, v){
   pdirty = true; $("b-save").classList.add("dirty");
@@ -796,7 +825,7 @@ async function tick(force){
   rpcBalance().then(b => { if (b != null) { chainBal = b; render(); } showDiag(); });
 }
 // v23: update itself - a newer version on GitHub reloads the app (never while you are editing, sending or confirming)
-const APPV = "v31"; let verAt = 0, updReady = false;
+const APPV = "v32"; let verAt = 0, updReady = false;
 // v27 (RD 12-12 21:50 "not making sounds"): a reload re-locks the phone's sound until the next tap, so a new version is
 // loaded only while the app is in the background (or when you open it) - never while you are watching it
 async function checkVersion(){
