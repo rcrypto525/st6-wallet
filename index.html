@@ -180,7 +180,7 @@ select:disabled{opacity:.6}
 const BURNER = "84ys2H2syr9G4xLnnDJXTGXQNQ6weaSuoC44suaZ9xy5"; // public address only - never a key
 const RPCS = ["https://api.mainnet-beta.solana.com", "https://solana-rpc.publicnode.com"];
 const NICE = 30, BIG = 50, LIVE_SOUND = 2, STALE_MIN = 45; // v10: LIVE wins +2..49% = NICE WIN, +50% up = BIG WIN (as the PC wallet v1.6d)
-const SOUNDS = { nice: "nice_win.wav", big: "epic_win_cash.wav", loss: "loss_piano.wav" };   // v17: loss = minor piano down
+const SOUNDS = { nice: "nice_win.wav", big: "epic_win_cash.wav", loss: "loss_piano.wav", hold: "hold_chime.wav" };   // v28: hold = gentle chime while a coin is open   // v17: loss = minor piano down
 const sbuf = {};   // v18 fix: v17 hid this line behind a comment, so no sound could load // v8 (12-06): the PC sends a heartbeat every 30 min (ntfy free daily limit)
 const $ = id => document.getElementById(id);
 const store = { get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } },
@@ -194,7 +194,7 @@ let sellKey = store.get("sts_key") || "";
 let feed = null, chainBal = null, soundOn = false, actx = null;
 let seen = new Set(JSON.parse(store.get("sts_seen") || "[]"));
 let firstFeed = true;
-const diag = { feed: "not tried", rpc: "not tried", v: "v27", sell: "", live: "" };
+const diag = { feed: "not tried", rpc: "not tried", v: "v28", sell: "", live: "" };
 function showDiag(){ // shown only while the PC feed has a problem (the public balance lookup is optional: the PC sends the balance too)
   const e = document.getElementById("diag"); if (!e) return;
   e.textContent = diag.feed.startsWith("OK") ? (esOK || !topic ? "" : `${diag.v} · live link: ${diag.live || "starting"} (checking every 15 s meanwhile)`) : `check ${diag.v} · feed: ${diag.feed}`;
@@ -216,10 +216,19 @@ async function ensureAudio(){
     actx = actx || new (window.AudioContext || window.webkitAudioContext)();
     if (actx.state !== "running") await actx.resume();
     await loadSounds();
+    setTimeout(() => holdAlarm(holdWant), 0);   // v28: a coin already open starts chiming once sound is unlocked
     return true;
   } catch(e) { console.log('ensureAudio failed: ' + e); return false; }
 }
-function setSnd(on){ soundOn = on; store.set("sts_snd", on ? "1" : "0"); $("snd").textContent = on ? "🔊 sounds on" : "🔇 sounds off"; }
+function setSnd(on){ soundOn = on; store.set("sts_snd", on ? "1" : "0"); $("snd").textContent = on ? "🔊 sounds on" : "🔇 sounds off"; holdAlarm(holdWant); }
+// v28 (RD 12-19 16:11 "gentle chime ... has to play on the android cell"): the chime loops while ST6 holds a coin, stops when it is sold
+let holdSrc = null, holdWant = false;
+function holdAlarm(on){
+  holdWant = !!on;
+  const play = holdWant && soundOn && actx && sbuf.hold && document.visibilityState === "visible";
+  if (play && !holdSrc) { try { holdSrc = actx.createBufferSource(); holdSrc.buffer = sbuf.hold; holdSrc.loop = true; holdSrc.connect(actx.destination); holdSrc.start(); (window.__played = window.__played || []).push("hold"); } catch(e) { holdSrc = null; } }
+  else if (!play && holdSrc) { try { holdSrc.stop(); } catch(e) {} holdSrc = null; }
+}
 $("snd").addEventListener("click", async () => {
   if (soundOn) { setSnd(false); return; }
   setSnd(await ensureAudio()); if (soundOn) tune(false);
@@ -431,10 +440,11 @@ async function livePrices(mints){
 const fmtLeft = s => { s = Math.max(0, Math.floor(s)); return s < 3600 ? `${Math.floor(s/60)}m${String(s%60).padStart(2,"0")}s` : `${Math.floor(s/3600)}h${String(Math.floor(s%3600/60)).padStart(2,"0")}m`; };
 function renderHolds(){
   const f = feed, box = $("holds");
-  if (!f || !("h" in f)) { box.innerHTML = '<div class="empty">Update the PC wallet + ST6 (1.2.29) to see holdings here.</div>'; return; }
+  if (!f || !("h" in f)) { holdAlarm(false); box.innerHTML = '<div class="empty">Update the PC wallet + ST6 (1.2.29) to see holdings here.</div>'; return; }
   const stale = (Date.now()/1000 - f.ts)/60 > STALE_MIN;
   $("hh").textContent = (f.hm ? `Holdings (${f.hm})` : "Holdings") + (sellKey ? " · 📱 phone selling ON" : " · phone selling OFF (scan the PC's QR)");
   box.textContent = "";
+  holdAlarm(!stale && f.h.length > 0);   // v28
   if (!f.h.length) { const e = document.createElement("div"); e.className = "empty"; e.textContent = "Nothing held right now - ST6 buys when the trader it copies buys."; box.appendChild(e); return; }
   for (const h of f.h) {
     const [mint, name, set, cost, opened, sellAt, selling, tok, pcVal, pcPct] = h;
@@ -775,7 +785,7 @@ async function tick(force){
   rpcBalance().then(b => { if (b != null) { chainBal = b; render(); } showDiag(); });
 }
 // v23: update itself - a newer version on GitHub reloads the app (never while you are editing, sending or confirming)
-const APPV = "v27"; let verAt = 0, updReady = false;
+const APPV = "v28"; let verAt = 0, updReady = false;
 // v27 (RD 12-12 21:50 "not making sounds"): a reload re-locks the phone's sound until the next tap, so a new version is
 // loaded only while the app is in the background (or when you open it) - never while you are watching it
 async function checkVersion(){
@@ -793,7 +803,7 @@ document.addEventListener("visibilitychange", () => {
 if (topic) { showApp(); tick(true); } else showSetup();
 checkVersion();
 setInterval(() => { if (topic && document.visibilityState === "visible") tick(); }, 10000);
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { tick(Date.now() - lastFeedT >= 20000); } else { stopLive(); } });   // v20: the live stream reopens when the app is back on screen
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { tick(Date.now() - lastFeedT >= 20000); } else { stopLive(); }  holdAlarm(holdWant); });   // v28: chime pauses off screen, resumes on screen   // v20: the live stream reopens when the app is back on screen
 let deferred = null;
 window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); deferred = e; $("inst").style.display = "block"; });
 $("inst").addEventListener("click", async () => { if (!deferred) return; deferred.prompt(); try { await deferred.userChoice; } catch(e) {} deferred = null; $("inst").style.display = "none"; });
