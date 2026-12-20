@@ -197,7 +197,7 @@ let sellKey = store.get("sts_key") || "";
 let feed = null, chainBal = null, soundOn = false, actx = null;
 let seen = new Set(JSON.parse(store.get("sts_seen") || "[]"));
 let firstFeed = true;
-const diag = { feed: "not tried", rpc: "not tried", v: "v33", sell: "", live: "" };
+const diag = { feed: "not tried", rpc: "not tried", v: "v34", sell: "", live: "" };
 function showDiag(){ // shown only while the PC feed has a problem (the public balance lookup is optional: the PC sends the balance too)
   const e = document.getElementById("diag"); if (!e) return;
   e.textContent = diag.feed.startsWith("OK") ? (esOK || !topic ? "" : `${diag.v} · live link: ${diag.live || "starting"} (checking every 15 s meanwhile)`) : `check ${diag.v} · feed: ${diag.feed}`;
@@ -305,7 +305,7 @@ let alertTr = [];
 const pad = n => String(n).padStart(2, "0");
 function alertToTr(ev){   // v20: one ntfy alert -> one trade row (shared by the poll and the live stream)
   if (!ev || ev.event !== "message" || !/^(LIVE WIN|LIVE LOSS|NICE WIN|BIG WIN)$/.test(ev.title || "")) return null;
-  const m = (ev.message || "").match(/^\S+\s+(.+?)\s+([+-]?\d+)%\s+([+-]?[\d.]+)\s+SOL\n(\S+)\s+·\s+(\d\d:\d\d)/);
+  const m = (ev.message || "").match(/^\S+\s+(.+?)\s+([+-]?\d+)%\s+([+-]?[\d.]+)\s+SOL\n(.+?)\s+·\s+(\d\d:\d\d)/);   // v34 a set name may have a space ("ST6 BOT")
   if (!m) return null;
   const d = new Date(ev.time * 1000);
   return [`${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${m[5]}`, m[1].slice(0, 12), m[4], parseFloat(m[3]), parseInt(m[2], 10)];
@@ -654,7 +654,7 @@ function renderScan(pn, box){
   if (!sc) { if (row) row.remove(); return; }
   if (!row) {
     row = document.createElement("div"); row.className = "srow";
-    row.innerHTML = '<div class="tnm"><span class="hd"></span><span class="nm">SCANNER</span><span class="sown">own picks</span><span class="tmode">Manual</span></div><div class="cl tod"></div><div class="cl s pap"></div><div class="cl s split"></div>' +
+    row.innerHTML = '<div class="tnm"><span class="hd"></span><span class="nm"></span><span class="sown">own picks</span><span class="tmode">Manual</span></div><div class="cl tod"></div><div class="cl s pap"></div><div class="cl s split"></div>' +
       '<div class="trsel"><label>Position<select class="sp"></select></label><label>Size (SOL)<select class="ss"></select></label><label>Rule set<select class="se" disabled></select></label></div>';
     const send = () => sendCmd("scan", JSON.stringify({ on: row.querySelector(".sp").value === "Live", size: +row.querySelector(".ss").value }), "Scanner");
     row.querySelector(".sp").addEventListener("change", send);
@@ -664,6 +664,7 @@ function renderScan(pn, box){
   let after = null;
   for (const r of rows) { const v = r.querySelector(".sp").value; if (v === "Main" || v === "2nd") after = r; }
   if (!pdirty || !row.parentNode) box.insertBefore(row, after ? after.nextSibling : box.firstChild);
+  row.querySelector(".nm").textContent = sc.name || "ST6 BOT";   // v34 (RD 12-19 22:08 "rename")
   row.querySelector(".hd").className = "hd " + (sc.on ? "scan" : "none");
   const lv = sc.live || [0, 0, 0], pp = sc.paper || [0, 0, 0];
   cline(row.querySelector(".tod"), (lv[0] || lv[1]) ? [["Live today ", "cd"], [`${lv[0]}W`, "cg"], [" · ", "cd"], [`${lv[1]}L`, "cr"], [" · ", "cd"], [fmt(lv[2], 3), lv[2] > 0 ? "cg" : lv[2] < 0 ? "cr" : "cd"]] : [[sc.on ? "Live today: no trades yet" : "Live: off (paper only)", "cd"]]);
@@ -831,7 +832,7 @@ async function tick(force){
   rpcBalance().then(b => { if (b != null) { chainBal = b; render(); } showDiag(); });
 }
 // v23: update itself - a newer version on GitHub reloads the app (never while you are editing, sending or confirming)
-const APPV = "v33"; let verAt = 0, updReady = false;
+const APPV = "v34"; let verAt = 0, updReady = false;
 // v27 (RD 12-12 21:50 "not making sounds"): a reload re-locks the phone's sound until the next tap, so a new version is
 // loaded only while the app is in the background (or when you open it) - never while you are watching it
 async function checkVersion(){
