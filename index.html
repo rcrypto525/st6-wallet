@@ -103,6 +103,9 @@ select:disabled{opacity:.6}
 #xmsg a{color:var(--blue)}
 #m-pin{display:none;width:100%;margin-top:12px;font-size:22px;letter-spacing:6px;text-align:center;padding:10px;border-radius:9px;border:1px solid #444;background:var(--bg);color:var(--ink)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.recban{margin-top:8px;padding:8px 10px;border:1px solid #2f6fd6;border-radius:8px;background:#0f1d33;display:flex;gap:10px;align-items:center}
+.recban.switch{border-color:#f0a020;background:#2a1f08}.recban .rect{flex:1;font-size:13px;line-height:1.35}.recban .rtt{display:block;font-weight:700;font-size:14px;margin-bottom:2px}
+.recban .recb{background:#f0a020;color:#111;border:0;border-radius:6px;padding:8px 14px;font-weight:700;font-size:14px}
 </style>
 </head>
 <body>
@@ -198,7 +201,7 @@ let sellKey = store.get("sts_key") || "";
 let feed = null, chainBal = null, soundOn = false, actx = null;
 let seen = new Set(JSON.parse(store.get("sts_seen") || "[]"));
 let firstFeed = true;
-const diag = { feed: "not tried", rpc: "not tried", v: "v40", sell: "", live: "" };
+const diag = { feed: "not tried", rpc: "not tried", v: "v41", sell: "", live: "" };
 function showDiag(){ // shown only while the PC feed has a problem (the public balance lookup is optional: the PC sends the balance too)
   const e = document.getElementById("diag"); if (!e) return;
   e.textContent = diag.feed.startsWith("OK") ? (esOK || !topic ? "" : `${diag.v} · live link: ${diag.live || "starting"} (checking every 15 s meanwhile)`) : `check ${diag.v} · feed: ${diag.feed}`;
@@ -717,10 +720,13 @@ function renderScan(pn, box){
   if (!row) {
     row = document.createElement("div"); row.className = "srow";
     row.innerHTML = '<div class="tnm"><span class="hd"></span><span class="nm"></span><span class="sown">own picks</span><span class="tmode">Manual</span></div><div class="cl tod"></div><div class="cl s pap"></div><div class="cl s split"></div>' +
-      '<div class="trsel"><label>Position<select class="sp"></select></label><label>Size (SOL)<select class="ss"></select></label><label>Rule set<select class="se" disabled></select></label></div>';
-    const send = () => sendCmd("scan", JSON.stringify({ on: row.querySelector(".sp").value === "Live", size: +row.querySelector(".ss").value }), "Scanner");
-    row.querySelector(".sp").addEventListener("change", send);
-    row.querySelector(".ss").addEventListener("change", send);
+      '<div class="trsel"><label>Position<select class="sp"></select></label><label>Size (SOL)<select class="ss"></select></label><label>Rule set<select class="se"></select></label></div><div class="recban" style="display:none"><div class="rect"></div><button class="recb">Switch</button></div>';
+    // v41 (RD 12-20 "build it"): Rule set is a live picker; the request carries "set" (ST6 1.2.72 copies that set's picks + exit)
+    const send = (set) => sendCmd("scan", JSON.stringify({ on: row.querySelector(".sp").value === "Live", size: +row.querySelector(".ss").value, set: set || row.querySelector(".se").value }), "Scanner");
+    row.querySelector(".sp").addEventListener("change", () => send());
+    row.querySelector(".ss").addEventListener("change", () => send());
+    row.querySelector(".se").addEventListener("change", () => send());
+    row.querySelector(".recb").addEventListener("click", () => { const s2 = row.querySelector(".recb").dataset.set; if (s2) { row.querySelector(".se").value = s2; send(s2); } });
   }
   if (box.firstChild !== row) box.insertBefore(row, box.firstChild);   // v35 (RD 12-19 23:36) ALWAYS the top row, every copied trader below it
   row.querySelector(".nm").textContent = sc.name || "ST6 BOT";   // v34 (RD 12-19 22:08 "rename")
@@ -732,7 +738,16 @@ function renderScan(pn, box){
   cline(row.querySelector(".split"), tot != null ? [["Today: copying ", "cd"], [fmt(tot - lv[2], 3), tot - lv[2] > 0 ? "cg" : tot - lv[2] < 0 ? "cr" : "cd"], [" · own picks ", "cd"], [fmt(lv[2], 3), lv[2] > 0 ? "cg" : lv[2] < 0 ? "cr" : "cd"]] : []);
   optList(row.querySelector(".sp"), [["Live", "Live"], ["Paper", "Paper"]], sc.on ? "Live" : "Paper");
   optList(row.querySelector(".ss"), (sc.sizes || [0.05, 0.1, 0.2]).map(v => [v, String(v)]), sc.size);
-  optList(row.querySelector(".se"), [[sc.exit, sc.exit]], sc.exit);
+  optList(row.querySelector(".se"), sc.sets ? sc.sets.map(x => [x[1], x[0]]) : [[sc.exit, sc.exit]], sc.sets ? sc.set : sc.exit);
+  // v41 nightly tip from the PC wallet (8:20 PM): "ST6 BOT: switch to X?" + Switch button; shown for that day only
+  const rb = row.querySelector(".recban"), rec = sc.rec, today = new Date().toLocaleDateString("en-CA");
+  if (rec && rec.day === today && rec.text) {
+    rb.style.display = ""; rb.className = "recban " + rec.kind;
+    const lbl = (sc.sets || []).find(x => x[1] === rec.set);
+    cline(row.querySelector(".rect"), [[rec.kind === "switch" ? `ST6 BOT: switch to ${lbl ? lbl[0] : rec.set}?` : rec.kind === "keep" ? "ST6 BOT: keep it" : "ST6 BOT: stay on Paper", "rtt"], [rec.text, ""]]);
+    const b = row.querySelector(".recb"); b.dataset.set = rec.set || "";
+    b.style.display = rec.kind === "switch" && rec.set !== sc.set ? "" : "none";
+  } else rb.style.display = "none";
 }
 function panelChanged(nick, c, v){
   pdirty = true; $("b-save").classList.add("dirty");
@@ -892,7 +907,7 @@ async function tick(force){
   rpcBalance().then(b => { if (b != null) { chainBal = b; render(); } showDiag(); });
 }
 // v23: update itself - a newer version on GitHub reloads the app (never while you are editing, sending or confirming)
-const APPV = "v40"; let verAt = 0, updReady = false;
+const APPV = "v41"; let verAt = 0, updReady = false;
 // v27 (RD 12-12 21:50 "not making sounds"): a reload re-locks the phone's sound until the next tap, so a new version is
 // loaded only while the app is in the background (or when you open it) - never while you are watching it
 async function checkVersion(){
