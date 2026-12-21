@@ -104,7 +104,7 @@ select:disabled{opacity:.6}
 #m-pin{display:none;width:100%;margin-top:12px;font-size:22px;letter-spacing:6px;text-align:center;padding:10px;border-radius:9px;border:1px solid #444;background:var(--bg);color:var(--ink)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 .recban{margin-top:8px;padding:8px 10px;border:1px solid #2f6fd6;border-radius:8px;background:#0f1d33;display:flex;gap:10px;align-items:center}
-.recban.switch{border-color:#f0a020;background:#2a1f08}.recban .rect{flex:1;font-size:13px;line-height:1.35}.recban .rtt{display:block;font-weight:700;font-size:14px;margin-bottom:2px}
+.recban.testing{border-color:#22c55e;background:#0c2416}.recban.switch{border-color:#f0a020;background:#2a1f08}.recban .rect{flex:1;font-size:13px;line-height:1.35}.recban .rtt{display:block;font-weight:700;font-size:14px;margin-bottom:2px}
 .recban .recb{background:#f0a020;color:#111;border:0;border-radius:6px;padding:8px 14px;font-weight:700;font-size:14px}
 </style>
 </head>
@@ -744,7 +744,7 @@ function renderScan(pn, box){
   if (rec && rec.day === today && rec.text) {
     rb.style.display = ""; rb.className = "recban " + rec.kind;
     const lbl = (sc.sets || []).find(x => x[1] === rec.set);
-    cline(row.querySelector(".rect"), [[rec.kind === "switch" ? `ST6 BOT: switch to ${lbl ? lbl[0] : rec.set}?` : rec.kind === "keep" ? "ST6 BOT: keep it" : "ST6 BOT: stay on Paper", "rtt"], [rec.text, ""]]);
+    cline(row.querySelector(".rect"), [[rec.kind === "switch" ? `ST6 BOT: switch to ${lbl ? lbl[0] : rec.set}?` : rec.kind === "keep" ? "ST6 BOT: keep it" : rec.kind === "testing" ? "ST6 BOT: looking good, still testing" : "ST6 BOT: stay on Paper", "rtt"], [rec.text, ""]]);
     const b = row.querySelector(".recb"); b.dataset.set = rec.set || "";
     b.style.display = rec.kind === "switch" && rec.set !== sc.set ? "" : "none";
   } else rb.style.display = "none";
@@ -907,7 +907,7 @@ async function tick(force){
   rpcBalance().then(b => { if (b != null) { chainBal = b; render(); } showDiag(); });
 }
 // v23: update itself - a newer version on GitHub reloads the app (never while you are editing, sending or confirming)
-const APPV = "v41"; let verAt = 0, updReady = false;
+const APPV = "v42"; let verAt = 0, updReady = false;
 // v27 (RD 12-12 21:50 "not making sounds"): a reload re-locks the phone's sound until the next tap, so a new version is
 // loaded only while the app is in the background (or when you open it) - never while you are watching it
 async function checkVersion(){
