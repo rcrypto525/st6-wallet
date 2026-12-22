@@ -733,11 +733,11 @@ function renderScan(pn, box){
   row.querySelector(".hd").className = "hd " + (sc.on ? "scan" : "none");
   const lv = sc.live || [0, 0, 0], pp = sc.paper || [0, 0, 0];
   cline(row.querySelector(".tod"), (lv[0] || lv[1]) ? [["Live today ", "cd"], [`${lv[0]}W`, "cg"], [" · ", "cd"], [`${lv[1]}L`, "cr"], [" · ", "cd"], [fmt(lv[2], 3), lv[2] > 0 ? "cg" : lv[2] < 0 ? "cr" : "cd"]] : [[sc.on ? "Live today: no trades yet" : "Live: off (paper only)", "cd"]]);
-  cline(row.querySelector(".pap"), [["Paper today ", "cd"], [`${pp[0]}W`, "cg"], [" · ", "cd"], [`${pp[1]}L`, "cr"], [" · ", "cd"], [fmt(pp[2], 3), pp[2] > 0 ? "cg" : pp[2] < 0 ? "cr" : "cd"], [`  at ${sc.size} SOL`, "cd"]]);
+  cline(row.querySelector(".pap"), [["Paper today ", "cd"], [`${pp[0]}W`, "cg"], [" · ", "cd"], [`${pp[1]}L`, "cr"], [" · ", "cd"], [fmt(pp[2], 3), pp[2] > 0 ? "cg" : pp[2] < 0 ? "cr" : "cd"], [`  at ${sc.sz != null ? sc.sz : sc.size} SOL`, "cd"]]);
   const tot = feed && feed.stats && feed.stats.today ? feed.stats.today[2] : null;
   cline(row.querySelector(".split"), tot != null ? [["Today: copying ", "cd"], [fmt(tot - lv[2], 3), tot - lv[2] > 0 ? "cg" : tot - lv[2] < 0 ? "cr" : "cd"], [" · own picks ", "cd"], [fmt(lv[2], 3), lv[2] > 0 ? "cg" : lv[2] < 0 ? "cr" : "cd"]] : []);
   optList(row.querySelector(".sp"), [["Live", "Live"], ["Paper", "Paper"]], sc.on ? "Live" : "Paper");
-  optList(row.querySelector(".ss"), (sc.sizes || [0.05, 0.1, 0.2]).map(v => [v, String(v)]), sc.size);
+  optList(row.querySelector(".ss"), (sc.sizes || [0.05, 0.1, 0.2]).map(v => [v, v < 0 ? `${Math.round(-v * 100)}%` : String(v)]), sc.size);   // v42b: -0.25 = 25% of the wallet
   optList(row.querySelector(".se"), sc.sets ? sc.sets.map(x => [x[1], x[0]]) : [[sc.exit, sc.exit]], sc.sets ? sc.set : sc.exit);
   // v41 nightly tip from the PC wallet (8:20 PM): "ST6 BOT: switch to X?" + Switch button; shown for that day only
   const rb = row.querySelector(".recban"), rec = sc.rec, today = new Date().toLocaleDateString("en-CA");
@@ -907,7 +907,7 @@ async function tick(force){
   rpcBalance().then(b => { if (b != null) { chainBal = b; render(); } showDiag(); });
 }
 // v23: update itself - a newer version on GitHub reloads the app (never while you are editing, sending or confirming)
-const APPV = "v42"; let verAt = 0, updReady = false;
+const APPV = "v43"; let verAt = 0, updReady = false;
 // v27 (RD 12-12 21:50 "not making sounds"): a reload re-locks the phone's sound until the next tap, so a new version is
 // loaded only while the app is in the background (or when you open it) - never while you are watching it
 async function checkVersion(){
