@@ -184,7 +184,8 @@ select:disabled{opacity:.6}
 <script>
 {
 const BURNER = "84ys2H2syr9G4xLnnDJXTGXQNQ6weaSuoC44suaZ9xy5"; // public address only - never a key
-let RPCS = ["https://solana-rpc.publicnode.com", "https://api.mainnet-beta.solana.com"];   // v45: publicnode first (api.mainnet-beta refuses this app: 403)
+const PUBLIC_RPCS = ["https://solana-rpc.publicnode.com", "https://api.mainnet-beta.solana.com"];
+let RPCS = PUBLIC_RPCS.slice();   // v45: publicnode first (api.mainnet-beta refuses this app: 403)
 // v45 (RD 12-26 09:38 "phone on Triton"): RD's paid Triton RPC, sent by the PC ENCRYPTED with the phone-sell key
 // (only a phone paired by the PC's QR can open it; this public page never holds it). Used first when present.
 let tritonUrl = "", rpxSeen = "";
@@ -331,7 +332,7 @@ function tfetch(u, o = {}, ms = 8000){ // every request gives up after 8 s, so o
   return fetch(u, { ...o, signal: c.signal }).finally(() => clearTimeout(t));
 }
 async function rpcBalance(){
-  for (const u of RPCS) {
+  for (const u of PUBLIC_RPCS) {   // v46 "trim Triton": the balance never uses Triton (the PC sends it too)
     try {
       const r = await tfetch(u, { method:"POST", headers:{"Content-Type":"application/json"},
         body: JSON.stringify({ jsonrpc:"2.0", id:1, method:"getBalance", params:[BURNER, {commitment:"confirmed"}] }) });
@@ -962,7 +963,7 @@ async function tick(force){
   rpcBalance().then(b => { if (b != null) { chainBal = b; render(); } showDiag(); });
 }
 // v23: update itself - a newer version on GitHub reloads the app (never while you are editing, sending or confirming)
-const APPV = "v45"; let verAt = 0, updReady = false;
+const APPV = "v46"; let verAt = 0, updReady = false;
 // v27 (RD 12-12 21:50 "not making sounds"): a reload re-locks the phone's sound until the next tap, so a new version is
 // loaded only while the app is in the background (or when you open it) - never while you are watching it
 async function checkVersion(){
