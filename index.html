@@ -357,7 +357,26 @@ function startLive(){
     };
   } catch(e) { es = null; }
 }
-function stopLive(){ if (es) { try { es.close(); } catch(e) {} } es = null; esOK = false; }
+function stopLive(){ if (es) { try { es.close(); } catch(e) {} } es = null; esOK = false; if (fes) { try { fes.close(); } catch(e) {} } fes = null; fesOK = false; }
+// v44 (RD 12-26 09:11): the PC's updates arrive LIVE (the moment the PC sends one) instead of being polled every 5 s
+// (each poll downloaded the last 20 min of updates - slow on cell data). The poll stays as a 30-s backup.
+let fes = null, fesOK = false;
+function startFeedLive(){
+  if (!topic || fes || typeof EventSource === "undefined") return;
+  try {
+    fes = new EventSource(`https://ntfy.sh/${encodeURIComponent(topic)}-feed/sse`);
+    fes.onopen = () => { fesOK = true; diag.feedLive = "live"; };
+    fes.onerror = () => { fesOK = false; diag.feedLive = "reconnecting"; };
+    fes.onmessage = e => {
+      let ev; try { ev = JSON.parse(e.data); } catch(x) { return; }
+      if (ev.event !== "message" || !ev.message) return;
+      let b; try { b = JSON.parse(ev.message); } catch(x) { return; }
+      if (!b || b.v !== 1 || (feed && b.ts < feed.ts)) return;
+      feed = b; lastFeedT = Date.now(); diag.feed = "OK (live)";
+      celebrate(feed); checkAck(feed); render();
+    };
+  } catch(e) { fes = null; }
+}
 // v20: keep the screen on while the app is open, so live trade sounds keep playing (phones silence web pages in the background)
 let wakeLock = null;
 async function keepAwake(){ try { if ("wakeLock" in navigator && document.visibilityState === "visible" && !wakeLock) { wakeLock = await navigator.wakeLock.request("screen"); wakeLock.addEventListener("release", () => { wakeLock = null; }); } } catch(e) { wakeLock = null; } }
@@ -475,19 +494,30 @@ const WSOL = "So11111111111111111111111111111111111111112";
 let cpx = {};   // v37 (RD 12-20 09:52 "the very latest ... coin price"): mint -> {p: SOL per token, at: ms} read from the pool itself
 // v37: the PC (ST6 1.2.67) tells the phone each held coin's pool vaults + the pool's virtual SOL; the phone reads the two vaults
 // straight from the blockchain every 2 s - price = (vault SOL + virtual SOL) / vault tokens, the price PumpSwap itself trades at
+// v44: SOL per token from the pool's two vaults + its virtual SOL (the price PumpSwap trades at; same as ST6)
+function chainPx(b, q, vq, dec){ return ((q + Number(vq)) / 1e9) / (b / Math.pow(10, dec)); }
+// v44: which number the phone shows for a held coin, best first: the phone's own chain read (<= 4 s old) -> the PC's
+// own % (<= 20 s old) -> nothing ("?"). DexScreener and old PC numbers are never shown as the live %.
+function pickPct(tok, cost, cp, pcPct, pcAgeS, nowMs){
+  if (tok && cp && nowMs - cp.at <= 4000) { const val = tok * cp.p; return { val, pct: (val / cost - 1) * 100, src: `live from the chain ${Math.max(0, (nowMs - cp.at)/1000).toFixed(0)}s ago` }; }
+  if (pcPct != null && pcAgeS <= 20) return { val: null, pct: pcPct, src: `PC ${Math.max(0, Math.round(pcAgeS))}s ago` };
+  return { val: null, pct: null, src: pcPct != null ? `no fresh price (PC ${Math.round(pcAgeS)}s old)` : "waiting for a price" };
+}
 async function chainPrices(){
   const hs = (feed && feed.h || []).filter(h => Array.isArray(h[11]) && h[11].length >= 4);
   for (const h of hs) {
     const [bv, qv, vq, dec] = h[11];
-    for (const u of RPCS) {
-      try {
-        const r = await tfetch(u, { method:"POST", headers:{"Content-Type":"application/json"},
-          body: JSON.stringify({ jsonrpc:"2.0", id:1, method:"getMultipleAccounts", params:[[bv, qv], {encoding:"jsonParsed", commitment:"processed"}] }) }, 4000);
-        const v = (await r.json()).result.value;
-        const b = Number(v[0].data.parsed.info.tokenAmount.amount), q = Number(v[1].data.parsed.info.tokenAmount.amount);
-        if (b > 0 && q > 0) { cpx[h[0]] = { p: ((q + Number(vq)) / 1e9) / (b / Math.pow(10, dec)), at: Date.now() }; break; }
-      } catch(e) {}
-    }
+    // v44 (RD 12-26 09:11 phone -56% vs PC +20%): ask BOTH public servers at once and take the first good answer
+    // (one slow or rate-limited server no longer leaves the phone without a live price)
+    const one = async u => {
+      const r = await tfetch(u, { method:"POST", headers:{"Content-Type":"application/json"},
+        body: JSON.stringify({ jsonrpc:"2.0", id:1, method:"getMultipleAccounts", params:[[bv, qv], {encoding:"jsonParsed", commitment:"processed"}] }) }, 2500);
+      const v = (await r.json()).result.value;
+      const b = Number(v[0].data.parsed.info.tokenAmount.amount), q = Number(v[1].data.parsed.info.tokenAmount.amount);
+      if (!(b > 0 && q > 0)) throw new Error("empty");
+      return { p: chainPx(b, q, vq, dec), at: Date.now(), host: new URL(u).host };
+    };
+    try { cpx[h[0]] = await Promise.any(RPCS.map(one)); diag.cpx = "OK " + cpx[h[0]].host; } catch(e) { diag.cpx = "no answer from either server"; }
   }
 }
 let px = {}, pxAt = 0;          // mint -> SOL price per token (DexScreener), for the live value
@@ -520,10 +550,9 @@ function renderHolds(){
     const [mint, name, set, cost, opened, sellAt, selling, tok, pcVal, pcPct] = h;
     let val = null, pct = null, src = "";
     // v11 (RD 12-11 12:34): with no PC update for 45+ min the coin may be sold already - never price an old holding as live
+    const pcAge = Date.now()/1000 - f.ts;
     if (stale) { src = "stale"; }
-    else if (tok && cpx[mint] && Date.now() - cpx[mint].at < 8000) { val = tok * cpx[mint].p; pct = (val / cost - 1) * 100; src = `chain ${Math.max(0, (Date.now() - cpx[mint].at)/1000).toFixed(0)}s ago`; }   // v37
-    else if (tok && px[mint]) { val = tok * px[mint]; pct = (val / cost - 1) * 100; src = "DexScreener, delayed"; }
-    else if (pcVal != null) { val = pcVal; pct = pcPct; src = "at last PC update"; }
+    else { const k = pickPct(tok, cost, cpx[mint], pcPct, pcAge, Date.now()); val = k.val != null ? k.val : (k.pct != null && pcVal != null && pcAge <= 20 ? pcVal : null); pct = k.pct; src = k.src; }   // v44
     const d = document.createElement("div"); d.className = "hold";
     const top = document.createElement("div"); top.className = "top";
     const nm = document.createElement("span"); nm.className = "nm"; nm.textContent = `${name} · ${set}`;
@@ -540,7 +569,9 @@ function renderHolds(){
     top.append(nm, pc);
     const l1 = document.createElement("div"); l1.className = "small";
     const lastPc = new Date(f.ts * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-    l1.textContent = src === "stale" ? `paid ${cost.toFixed(4)} SOL · last PC update ${lastPc} - ST6 may have SOLD it already (phone updates paused, check the PC)` : val == null ? `paid ${cost.toFixed(4)} SOL · value: waiting for a price` : `paid ${cost.toFixed(4)} → now ≈${val.toFixed(4)} SOL (${val - cost >= 0 ? "+" : ""}${(val - cost).toFixed(4)}) · ${src}`;
+    l1.textContent = src === "stale" ? `paid ${cost.toFixed(4)} SOL · last PC update ${lastPc} - ST6 may have SOLD it already (phone updates paused, check the PC)` : val == null ? `paid ${cost.toFixed(4)} SOL · ${src}` : `paid ${cost.toFixed(4)} → now ≈${val.toFixed(4)} SOL (${val - cost >= 0 ? "+" : ""}${(val - cost).toFixed(4)}) · ${src}`;
+    // v44: the PC's own % next to it, so the two can be compared at a glance (gold when they differ by 10+ points)
+    if (src !== "stale" && pcPct != null && src.startsWith("live")) { const dif = Math.abs(pcPct - pct) >= 10; l1.textContent += ` · PC ${pcPct >= 0 ? "+" : ""}${pcPct.toFixed(1)}% (${Math.round(pcAge)}s ago)`; if (dif) l1.style.color = "var(--gold)"; }
     const l2 = document.createElement("div"); l2.className = "small"; l2.style.color = "var(--dim)";
     const held = Date.now()/1000 - opened/1000;
     l2.textContent = src === "stale" ? "" : selling ? `held ${fmtLeft(held)} · SELLING NOW` : sellAt ? `held ${fmtLeft(held)} · auto-sell in ${fmtLeft(sellAt/1000 - Date.now()/1000)}` : `held ${fmtLeft(held)}`;
@@ -893,21 +924,20 @@ let lastFeedT = 0; // v9 (12-06): ask ntfy for the PC feed at most once a minute
 async function tick(force){
   if (!topic) return;
   const held = feed && feed.h && feed.h.length > 0;   // v38: every 5 s while a coin is held or right after a buy / sell alert
-  const feedDue = force || Date.now() - lastFeedT >= ((Date.now() < fastUntil || held) ? (held || buyAt ? 5000 : 20000) : 60000);   // v10: faster only while a phone request waits for the PC
+  const feedDue = force || Date.now() - lastFeedT >= (fesOK ? 30000 : ((Date.now() < fastUntil || held) ? (held || buyAt ? 5000 : 20000) : 60000));   // v10: faster only while a phone request waits for the PC; v44: 30-s backup while the live feed stream is up
   if (feedDue) lastFeedT = Date.now();
-  startLive(); keepAwake();
+  startLive(); startFeedLive(); keepAwake();
   const alertDue = !esOK && Date.now() - lastAlertPoll >= 15000;   // v20: backup poll while the live stream is down
   if (alertDue || feedDue) lastAlertPoll = Date.now();
   (feedDue ? Promise.all([readFeed(), readAlerts()]).then(x => x[0]) : alertDue ? readAlerts().then(() => null) : Promise.resolve(null)).then(async f => {
     if (f) feed = f;
     if (feed && (feedDue || alertDue)) { celebrate(feed); if (f) checkAck(f); }
-    if (feed && feed.h && feed.h.length) await livePrices(feed.h.filter(h => h[7]).map(h => h[0]));
-    render(); showDiag();
+    render(); showDiag();   // v44: DexScreener is no longer used for held coins (wrong / late for brand-new pools)
   });
   rpcBalance().then(b => { if (b != null) { chainBal = b; render(); } showDiag(); });
 }
 // v23: update itself - a newer version on GitHub reloads the app (never while you are editing, sending or confirming)
-const APPV = "v43"; let verAt = 0, updReady = false;
+const APPV = "v44"; let verAt = 0, updReady = false;
 // v27 (RD 12-12 21:50 "not making sounds"): a reload re-locks the phone's sound until the next tap, so a new version is
 // loaded only while the app is in the background (or when you open it) - never while you are watching it
 async function checkVersion(){
@@ -925,7 +955,8 @@ document.addEventListener("visibilitychange", () => {
 if (topic) { showApp(); tick(true); } else showSetup();
 checkVersion();
 setInterval(() => { if (topic && document.visibilityState === "visible") tick(); }, 10000);
-setInterval(async () => { if (topic && document.visibilityState === "visible" && feed && feed.h && feed.h.length) { await chainPrices(); renderHolds(); } }, 2000);   // v37
+let cpBusy = false;   // v44: the phone's own chain price every 1 s while a coin is held (was 2 s)
+setInterval(async () => { if (cpBusy || !(topic && document.visibilityState === "visible" && feed && feed.h && feed.h.length)) return; cpBusy = true; try { await chainPrices(); renderHolds(); } finally { cpBusy = false; } }, 1000);   // v37 + v44
 setInterval(() => { if (topic && document.visibilityState === "visible" && (Date.now() < fastUntil || (feed && feed.h && feed.h.length))) tick(); }, 5000);   // v38
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { wakeAudio(); tick(Date.now() - lastFeedT >= 20000); } else { stopLive(); }  holdAlarm(holdWant); });   // v28: chime pauses off screen, resumes on screen   // v20: the live stream reopens when the app is back on screen
 let deferred = null;
