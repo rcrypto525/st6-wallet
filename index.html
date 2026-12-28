@@ -73,6 +73,9 @@ select:disabled{opacity:.6}
 .trow,.srow{border-top:1px solid #262C35;padding:9px 0 4px;margin-top:8px}
 .hd.scan{background:#378ADD}
 .srow{border:2px solid #378ADD;border-radius:8px;padding:9px 8px 4px}.sown{color:#7fb8f0;font-size:12px;font-weight:600;margin-left:6px}
+.srow{position:relative}.dsw{position:absolute;right:10px;top:9px;display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--dim)}
+.dsw .tg{width:40px;height:22px;border-radius:11px}.dsw .tg span{width:16px;height:16px;border-radius:8px}.dsw .tg.on{background:#58a6ff}.dsw .tg.on span{left:21px}
+.dsw .tg::after{content:"";position:absolute;inset:-10px -8px}
 .tnm{font-weight:700;font-size:15px}
 .trsel{display:grid;grid-template-columns:1fr .7fr 2fr;gap:6px;margin-top:6px}
 .cl{font-size:12px;margin-top:2px}.cl.s{font-size:11px}
@@ -771,23 +774,33 @@ function renderPanel(){
 }
 // v32 (RD 12-19 20:57 "build live scan"): the SCANNER row = ST6's own picks, right under Main + the live 2nd traders.
 // Position Live / Paper and Size apply AT ONCE (request "scan", no Save, no ST6 restart). Not part of Save.
+let dsHold = null;   // v47: the button keeps your tap until the PC answers (max 90 s), then shows what the PC says
 function renderScan(pn, box){
   const sc = pn.sc; let row = box.querySelector(".srow");
   if (!sc) { if (row) row.remove(); return; }
   if (!row) {
     row = document.createElement("div"); row.className = "srow";
-    row.innerHTML = '<div class="tnm"><span class="hd"></span><span class="nm"></span><span class="sown">own picks</span><span class="tmode">Manual</span></div><div class="cl tod"></div><div class="cl s pap"></div><div class="cl s split"></div>' +
+    row.innerHTML = '<div class="tnm"><span class="hd"></span><span class="nm"></span><span class="sown">own picks</span></div><div class="dsw" style="display:none">Dev sell<button class="tg" aria-label="Dev sell on or off"><span></span></button></div><div class="cl tod"></div><div class="cl s pap"></div><div class="cl s split"></div>' +
       '<div class="trsel"><label>Position<select class="sp"></select></label><label>Size (SOL)<select class="ss"></select></label><label>Rule set<select class="se"></select></label></div><div class="recban" style="display:none"><div class="rect"></div><button class="recb">Switch</button></div>';
     // v41 (RD 12-20 "build it"): Rule set is a live picker; the request carries "set" (ST6 1.2.72 copies that set's picks + exit)
     const send = (set) => sendCmd("scan", JSON.stringify({ on: row.querySelector(".sp").value === "Live", size: +row.querySelector(".ss").value, set: set || row.querySelector(".se").value }), "Scanner");
     row.querySelector(".sp").addEventListener("change", () => send());
     row.querySelector(".ss").addEventListener("change", () => send());
     row.querySelector(".se").addEventListener("change", () => send());
+    // v47 (RD 12-27 "build it and put it live"): DEV SELL button, blue = on, red = off (needs PC wallet v1.9). On = ST6 BOT sells all when the dev sells or a group dumps
+    row.querySelector(".dsw .tg").addEventListener("click", () => {
+      const t = row.querySelector(".dsw .tg"), on = !t.classList.contains("on");
+      t.className = "tg " + (on ? "on" : "off"); dsHold = { on, t: Date.now() };
+      sendCmd("scan", JSON.stringify({ on: row.querySelector(".sp").value === "Live", size: +row.querySelector(".ss").value, set: row.querySelector(".se").value, ds: on, only: "ds" }), "Dev sell");
+    });
     row.querySelector(".recb").addEventListener("click", () => { const s2 = row.querySelector(".recb").dataset.set; if (s2) { row.querySelector(".se").value = s2; send(s2); } });
   }
   if (box.firstChild !== row) box.insertBefore(row, box.firstChild);   // v35 (RD 12-19 23:36) ALWAYS the top row, every copied trader below it
   row.querySelector(".nm").textContent = sc.name || "ST6 BOT";   // v34 (RD 12-19 22:08 "rename")
   row.querySelector(".hd").className = "hd " + (sc.on ? "scan" : "none");
+  const dw = row.querySelector(".dsw"); dw.style.display = typeof sc.ds === "boolean" ? "" : "none";
+  if (dsHold && (sc.ds === dsHold.on || Date.now() - dsHold.t > 90000)) dsHold = null;
+  dw.querySelector(".tg").className = "tg " + ((dsHold ? dsHold.on : sc.ds) ? "on" : "off");
   const lv = sc.live || [0, 0, 0], pp = sc.paper || [0, 0, 0];
   cline(row.querySelector(".tod"), (lv[0] || lv[1]) ? [["Live today ", "cd"], [`${lv[0]}W`, "cg"], [" · ", "cd"], [`${lv[1]}L`, "cr"], [" · ", "cd"], [fmt(lv[2], 3), lv[2] > 0 ? "cg" : lv[2] < 0 ? "cr" : "cd"]] : [[sc.on ? "Live today: no trades yet" : "Live: off (paper only)", "cd"]]);
   cline(row.querySelector(".pap"), [["Paper today ", "cd"], [`${pp[0]}W`, "cg"], [" · ", "cd"], [`${pp[1]}L`, "cr"], [" · ", "cd"], [fmt(pp[2], 3), pp[2] > 0 ? "cg" : pp[2] < 0 ? "cr" : "cd"], [`  at ${sc.sz != null ? sc.sz : sc.size} SOL`, "cd"]]);
@@ -963,7 +976,7 @@ async function tick(force){
   rpcBalance().then(b => { if (b != null) { chainBal = b; render(); } showDiag(); });
 }
 // v23: update itself - a newer version on GitHub reloads the app (never while you are editing, sending or confirming)
-const APPV = "v46"; let verAt = 0, updReady = false;
+const APPV = "v47"; let verAt = 0, updReady = false;
 // v27 (RD 12-12 21:50 "not making sounds"): a reload re-locks the phone's sound until the next tap, so a new version is
 // loaded only while the app is in the background (or when you open it) - never while you are watching it
 async function checkVersion(){
