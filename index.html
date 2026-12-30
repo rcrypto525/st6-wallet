@@ -720,8 +720,9 @@ function renderPanel(){
   renderXfer();
   if (!pn) { $("bot").textContent = "ST6 trading: —"; $("bot2").textContent = "Update the PC wallet to v1.6e to see the controls here."; return; }
   const bank = feed.bank, buy = bank != null ? bank * pn.pct / 100 : null;
-  const cap = bank != null ? buy * pn.cap : 0;
-  const capped = cap > 0 && pn.real >= cap;
+  // v48 (RD 12-29 19:51 "fix the cap alert"): the PC (v1.9e) sends the cap that counts now - ST6 BOT's own while it is Live (it stayed at 0.000)
+  const cap = pn.cu ? pn.cu[1] : bank != null ? buy * pn.cap : 0, used = pn.cu ? pn.cu[0] : pn.real;
+  const capped = cap > 0 && used >= cap;
   const tg = $("tg"); tg.className = "tg " + (pn.on && !pn.kill ? "on" : "off");
   if (pn.kill) { $("bot").textContent = "ST6 trading: STOPPED"; $("bot2").textContent = "Kill switch on · all coins sold · no buys"; $("b-stop").textContent = "Clear stop"; }
   else {
@@ -732,8 +733,8 @@ function renderPanel(){
   $("bot").style.color = pn.kill || !pn.on ? "var(--red)" : "var(--ink)";
   optList($("c-pct"), PCT_OPTS.map(p => [p, bank != null ? `${p}% · ${(bank * p / 100).toFixed(3)}` : `${p}%`]), pn.pct);
   optList($("c-cap"), [...CAP_OPTS.map(m => [m, buy != null ? `${m}x · ${(buy * m).toFixed(3)}` : `${m}x`]), [0, "off"]], pn.cap);
-  $("capu").textContent = cap > 0 ? `${fmt(-pn.real, 3)} / ${cap.toFixed(3)}` : `${fmt(-pn.real, 3)} / no cap`;
-  $("capu").style.color = pn.real > 0 ? "var(--red)" : "var(--green)";
+  $("capu").textContent = cap > 0 ? `${fmt(-used, 3)} / ${cap.toFixed(3)}` : `${fmt(-used, 3)} / no cap`;
+  $("capu").style.color = used > 0 ? "var(--red)" : "var(--green)";
   const mtCur = pn.mt != null ? pn.mt : 2;
   optList($("c-mt"), MT_OPTS.map(v => [v, `1 + ${v}`]), mtCur);
   $("c-mt").disabled = pn.mt == null;   // the PC must be v1.7e+ to take Max traders from the phone
@@ -976,7 +977,7 @@ async function tick(force){
   rpcBalance().then(b => { if (b != null) { chainBal = b; render(); } showDiag(); });
 }
 // v23: update itself - a newer version on GitHub reloads the app (never while you are editing, sending or confirming)
-const APPV = "v47"; let verAt = 0, updReady = false;
+const APPV = "v48"; let verAt = 0, updReady = false;
 // v27 (RD 12-12 21:50 "not making sounds"): a reload re-locks the phone's sound until the next tap, so a new version is
 // loaded only while the app is in the background (or when you open it) - never while you are watching it
 async function checkVersion(){
