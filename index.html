@@ -789,6 +789,8 @@ function renderPanel(){
 }
 // v32 (RD 12-19 20:57 "build live scan"): the SCANNER row = ST6's own picks, right under Main + the live 2nd traders.
 // Position Live / Paper and Size apply AT ONCE (request "scan", no Save, no ST6 restart). Not part of Save.
+// v50 (RD 12-31 14:36 "build it"): Position Hot = real buys only while the market is HOT (needs PC wallet v1.9m)
+const posOf = row => { const v = row.querySelector(".sp").value; return v === "Paper" ? { on: false } : { on: true, hot: v === "Hot" }; };
 let dsHold = null;   // v47: the button keeps your tap until the PC answers (max 90 s), then shows what the PC says
 function renderScan(pn, box){
   const sc = pn.sc; let row = box.querySelector(".srow");
@@ -798,7 +800,7 @@ function renderScan(pn, box){
     row.innerHTML = '<div class="tnm"><span class="hd"></span><span class="nm"></span><span class="sown">own picks</span></div><div class="dsw" style="display:none">Dev sell<button class="tg" aria-label="Dev sell on or off"><span></span></button></div><div class="cl tod"></div><div class="cl s pap"></div><div class="cl s split"></div>' +
       '<div class="trsel"><label>Position<select class="sp"></select></label><label>Size (SOL)<select class="ss"></select></label><label>Rule set<select class="se"></select></label></div><div class="recban" style="display:none"><div class="rect"></div><button class="recb">Switch</button></div>';
     // v41 (RD 12-20 "build it"): Rule set is a live picker; the request carries "set" (ST6 1.2.72 copies that set's picks + exit)
-    const send = (set) => sendCmd("scan", JSON.stringify({ on: row.querySelector(".sp").value === "Live", size: +row.querySelector(".ss").value, set: set || row.querySelector(".se").value }), "Scanner");
+    const send = (set) => sendCmd("scan", JSON.stringify({ ...posOf(row), size: +row.querySelector(".ss").value, set: set || row.querySelector(".se").value }), "Scanner");
     row.querySelector(".sp").addEventListener("change", () => send());
     row.querySelector(".ss").addEventListener("change", () => send());
     row.querySelector(".se").addEventListener("change", () => send());
@@ -806,22 +808,25 @@ function renderScan(pn, box){
     row.querySelector(".dsw .tg").addEventListener("click", () => {
       const t = row.querySelector(".dsw .tg"), on = !t.classList.contains("on");
       t.className = "tg " + (on ? "on" : "off"); dsHold = { on, t: Date.now() };
-      sendCmd("scan", JSON.stringify({ on: row.querySelector(".sp").value === "Live", size: +row.querySelector(".ss").value, set: row.querySelector(".se").value, ds: on, only: "ds" }), "Dev sell");
+      sendCmd("scan", JSON.stringify({ ...posOf(row), size: +row.querySelector(".ss").value, set: row.querySelector(".se").value, ds: on, only: "ds" }), "Dev sell");
     });
     row.querySelector(".recb").addEventListener("click", () => { const s2 = row.querySelector(".recb").dataset.set; if (s2) { row.querySelector(".se").value = s2; send(s2); } });
   }
   if (box.firstChild !== row) box.insertBefore(row, box.firstChild);   // v35 (RD 12-19 23:36) ALWAYS the top row, every copied trader below it
   row.querySelector(".nm").textContent = sc.name || "ST6 BOT";   // v34 (RD 12-19 22:08 "rename")
-  row.querySelector(".hd").className = "hd " + (sc.on ? "scan" : "none");
+  row.querySelector(".hd").className = "hd " + (sc.on && !(sc.hot && (sc.mk || [])[0] !== "HOT") ? "scan" : "none");
+  const mk = sc.mk || [];   // v50 the market now
+  const so = row.querySelector(".sown"); so.textContent = mk[0] === "HOT" || mk[0] === "COLD" ? `own picks · ${mk[0]} ${mk[1] > 0 ? "+" : ""}${Math.round(mk[1])}%` : mk[0] === "?" ? "own picks · no market signal" : "own picks";
+  so.style.color = mk[0] === "HOT" ? "var(--green)" : "";
   const dw = row.querySelector(".dsw"); dw.style.display = typeof sc.ds === "boolean" ? "" : "none";
   if (dsHold && (sc.ds === dsHold.on || Date.now() - dsHold.t > 90000)) dsHold = null;
   dw.querySelector(".tg").className = "tg " + ((dsHold ? dsHold.on : sc.ds) ? "on" : "off");
   const lv = sc.live || [0, 0, 0], pp = sc.paper || [0, 0, 0];
-  cline(row.querySelector(".tod"), (lv[0] || lv[1]) ? [["Live today ", "cd"], [`${lv[0]}W`, "cg"], [" · ", "cd"], [`${lv[1]}L`, "cr"], [" · ", "cd"], [fmt(lv[2], 3), lv[2] > 0 ? "cg" : lv[2] < 0 ? "cr" : "cd"]] : [[sc.on ? "Live today: no trades yet" : "Live: off (paper only)", "cd"]]);
-  cline(row.querySelector(".pap"), [["Paper today ", "cd"], [`${pp[0]}W`, "cg"], [" · ", "cd"], [`${pp[1]}L`, "cr"], [" · ", "cd"], [fmt(pp[2], 3), pp[2] > 0 ? "cg" : pp[2] < 0 ? "cr" : "cd"], [`  at ${sc.sz != null ? sc.sz : sc.size} SOL`, "cd"]]);
+  cline(row.querySelector(".tod"), (lv[0] || lv[1]) ? [["Live today ", "cd"], [`${lv[0]}W`, "cg"], [" · ", "cd"], [`${lv[1]}L`, "cr"], [" · ", "cd"], [fmt(lv[2], 3), lv[2] > 0 ? "cg" : lv[2] < 0 ? "cr" : "cd"]] : [[sc.on && sc.hot ? (mk[0] === "HOT" ? "Buying: market is HOT" : "Waiting for a HOT market") : sc.on ? "Live today: no trades yet" : "Live: off (paper only)", "cd"]]);
+  cline(row.querySelector(".pap"), [["Practice score today ", "cd"], [`${pp[0]}W`, "cg"], [" · ", "cd"], [`${pp[1]}L`, "cr"], [" · ", "cd"], [fmt(pp[2], 3), pp[2] > 0 ? "cg" : pp[2] < 0 ? "cr" : "cd"], [`  at ${sc.sz != null ? sc.sz : sc.size} SOL`, "cd"]]);
   const tot = feed && feed.stats && feed.stats.today ? feed.stats.today[2] : null;
   cline(row.querySelector(".split"), tot != null ? [["Today: copying ", "cd"], [fmt(tot - lv[2], 3), tot - lv[2] > 0 ? "cg" : tot - lv[2] < 0 ? "cr" : "cd"], [" · own picks ", "cd"], [fmt(lv[2], 3), lv[2] > 0 ? "cg" : lv[2] < 0 ? "cr" : "cd"]] : []);
-  optList(row.querySelector(".sp"), [["Live", "Live"], ["Paper", "Paper"]], sc.on ? "Live" : "Paper");
+  optList(row.querySelector(".sp"), typeof sc.hot === "boolean" ? [["Live", "Live"], ["Hot", "Hot only"], ["Paper", "Paper"]] : [["Live", "Live"], ["Paper", "Paper"]], sc.on ? (sc.hot ? "Hot" : "Live") : "Paper");
   optList(row.querySelector(".ss"), (sc.sizes || [0.05, 0.1, 0.2]).map(v => [v, v < 0 ? `${Math.round(-v * 100)}%` : String(v)]), sc.size);   // v42b: -0.25 = 25% of the wallet
   optList(row.querySelector(".se"), sc.sets ? sc.sets.map(x => [x[1], x[0]]) : [[sc.exit, sc.exit]], sc.sets ? sc.set : sc.exit);
   // v41 nightly tip from the PC wallet (8:20 PM): "ST6 BOT: switch to X?" + Switch button; shown for that day only
@@ -991,7 +996,7 @@ async function tick(force){
   rpcBalance().then(b => { if (b != null) { chainBal = b; render(); } showDiag(); });
 }
 // v23: update itself - a newer version on GitHub reloads the app (never while you are editing, sending or confirming)
-const APPV = "v49"; let verAt = 0, updReady = false;
+const APPV = "v50"; let verAt = 0, updReady = false;
 // v27 (RD 12-12 21:50 "not making sounds"): a reload re-locks the phone's sound until the next tap, so a new version is
 // loaded only while the app is in the background (or when you open it) - never while you are watching it
 async function checkVersion(){
