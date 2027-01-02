@@ -17,6 +17,8 @@ body{padding:calc(env(safe-area-inset-top) + 14px) 14px calc(env(safe-area-inset
 .title{color:var(--forest);font-weight:700;font-size:18px;display:flex;justify-content:space-between;align-items:center}
 .title button{background:none;border:0;color:var(--dim);font-size:13px;padding:8px}
 .bal{font-size:40px;font-weight:700;margin-top:6px}
+.two.on{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.two.on>div+div{border-left:1px solid #262C35;padding-left:12px}.two.on>div{padding-right:8px;overflow:hidden}
+.two.on .bal{font-size:30px;white-space:nowrap}.two.on .row{display:block}.two.on .row span{display:block;white-space:nowrap;margin-top:2px}.two.on #day,.two.on #bday{font-weight:700}#bbal{color:var(--gold)}
 .row{display:flex;justify-content:space-between;gap:8px;color:var(--mid);font-size:13px}
 .pills{display:flex;gap:10px;align-items:center;margin:10px 0 12px;flex-wrap:wrap}
 .pill{color:#fff;font-size:12px;font-weight:700;padding:4px 10px;border-radius:5px}
@@ -128,8 +130,9 @@ select:disabled{opacity:.6}
 <main id="app" style="display:none">
   <button class="btn" id="inst" style="display:none;margin-bottom:12px">⬇ Install the ST6 Wallet app on this phone</button>
   <div class="title"><span>Seal Team Six Wallet</span><button id="snd" aria-label="Turn on win sounds">🔇 sounds off</button></div>
-  <div class="bal" id="bal">— SOL</div>
-  <div class="row"><span id="usd">≈ $—</span><span id="day">today —</span></div>
+  <div class="two" id="two"><div><div class="bal" id="bal">— SOL</div>
+  <div class="row"><span id="usd">≈ $—</span><span id="day">today —</span></div></div>
+  <div id="bcol" style="display:none"><div class="bal" id="bbal">— BNB</div><div class="row"><span id="busd"></span><span id="bday"></span></div></div></div>
   <div class="pills"><span class="pill" id="mode" style="background:#555">—</span><span id="alive" class="small" style="margin:0">● waiting for PC…</span><span id="split" class="small" style="margin:0 0 0 auto"></span></div>
   <div class="warn" id="warn"></div>
   <div class="card" id="pnl">
@@ -707,9 +710,20 @@ async function bnbPrices(){
 }
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt) e.textContent = txt; return e; };
 function bnbBtn(key){ const w = bWait[key], m = bMsg[key]; return w && Date.now() - w.at < 12000 ? "wait" : m && Date.now() - m.at < (m.busy ? 8000 : 5000) ? m : null; }
+function renderBal(st, alive){   // v53 the BNB balance next to SOL; both numbers get the size at which the longer one still fits
+  const on = !!(bnb && (!st || st[6]));
+  $("bcol").style.display = on ? "" : "none"; $("two").className = on ? "two on" : "two";
+  if (!on) { for (const i of ["bal", "bbal"]) $(i).style.fontSize = ""; return; }
+  const v = st && st[7], u = st ? st[11] : 0;
+  $("bbal").textContent = v == null ? "— BNB" : v.toFixed(4) + " BNB"; $("bbal").style.color = alive && v != null ? "" : "var(--dim)";
+  $("busd").textContent = !alive ? "no news from the PC" : v == null ? "reading…" : `≈ $${(v * st[8]).toFixed(v * st[8] >= 1000 ? 0 : 2)}   (BNB $${st[8].toFixed(2)})`;
+  $("bday").textContent = st ? `today ${usd$(u)}${st[0] === "live" ? "" : " paper"}` : ""; $("bday").style.color = u > 0 ? "var(--green)" : u < 0 ? "var(--red)" : "var(--dim)";
+  const k = $("bal").textContent + $("bbal").textContent + innerWidth; if (renderBal.k === k) return; renderBal.k = k;
+  for (let n = 30; n >= 14; n--) { for (const i of ["bal", "bbal"]) $(i).style.fontSize = n + "px"; if ($("bal").scrollWidth <= $("bal").clientWidth && $("bbal").scrollWidth <= $("bbal").clientWidth) break; }
+}
 function renderBnb(){
   const st = bnb && bnb.st, now = Date.now(), box = $("bholds"), alive = bnb && bnb.up && now / 1000 - bnb.ts < 1500;
-  renderBnbRow(st, alive);
+  renderBnbRow(st, alive); renderBal(st, alive);
   const want = [];
   if (st) for (const c of bnb.c || []) want.push([c[0] + "|" + c[5], c, 0]);
   if (st) for (const c of bnb.a || []) if (now < c[6]) want.push([c[0] + "|s" + c[5], c, 1]);
@@ -1166,7 +1180,7 @@ async function tick(force){
   rpcBalance().then(b => { if (b != null) { chainBal = b; render(); } showDiag(); });
 }
 // v23: update itself - a newer version on GitHub reloads the app (never while you are editing, sending or confirming)
-const APPV = "v52"; let verAt = 0, updReady = false;
+const APPV = "v53"; let verAt = 0, updReady = false;
 // v27 (RD 12-12 21:50 "not making sounds"): a reload re-locks the phone's sound until the next tap, so a new version is
 // loaded only while the app is in the background (or when you open it) - never while you are watching it
 async function checkVersion(){
