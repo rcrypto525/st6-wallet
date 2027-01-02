@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0E1116">
 <title>Seal Team Six Wallet</title>
+<link rel="preconnect" href="https://st6-relay.rcrypto525.workers.dev" crossorigin>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -76,6 +77,9 @@ select:disabled{opacity:.6}
 .srow{position:relative}.dsw{position:absolute;right:10px;top:9px;display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--dim)}
 .dsw .tg{width:40px;height:22px;border-radius:11px}.dsw .tg span{width:16px;height:16px;border-radius:8px}.dsw .tg.on{background:#58a6ff}.dsw .tg.on span{left:21px}
 .dsw .tg::after{content:"";position:absolute;inset:-10px -8px}
+.brow{border:2px solid var(--gold);border-radius:8px;padding:9px 8px 6px;margin-top:8px;position:relative}.brow .sown{color:var(--gold)}.brow .trsel{grid-template-columns:.8fr .7fr 1.9fr}
+.bst{position:absolute;right:8px;top:8px;border:0;border-radius:7px;font-size:12px;font-weight:800;padding:8px 14px;background:var(--red);color:#fff}.bst.go{background:#238636}
+.hold.bnb{border:2px solid var(--gold)}.sell.re{background:#238636}.sell,.bst{touch-action:manipulation;-webkit-user-select:none;user-select:none}
 .tnm{font-weight:700;font-size:15px}
 .trsel{display:grid;grid-template-columns:1fr .7fr 2fr;gap:6px;margin-top:6px}
 .cl{font-size:12px;margin-top:2px}.cl.s{font-size:11px}
@@ -160,6 +164,7 @@ select:disabled{opacity:.6}
   </div>
   <div class="h" id="hh">Holdings</div>
   <div id="holds"><div class="empty">—</div></div>
+  <div id="bholds"></div>
   <div class="h" id="trh">Trades</div>
   <div id="trades"><div class="empty">Waiting for the first update from your PC…</div></div>
   <div class="card" id="xf" style="margin-top:14px">
@@ -258,7 +263,7 @@ async function ensureAudio(){
 }
 function setSnd(on){ soundOn = on; store.set("sts_snd", on ? "1" : "0"); $("snd").textContent = on ? "🔊 sounds on" : "🔇 sounds off"; holdAlarm(holdWant); }
 // v28 (RD 12-19 16:11 "gentle chime ... has to play on the android cell"): the chime loops while ST6 holds a coin, stops when it is sold
-let holdSrc = null, holdWant = false;
+let holdSrc = null, holdWant = false, bnbHeld = false;
 // v38 (RD 12-20 12:32 "the trade in progress wav sound does not launch on the cell app"): today's live coins were held 2-51 s
 // but the phone read the PC's holdings once a minute, so it mostly never saw the coin. The PC already sends a "LIVE BUY"
 // alert the instant it buys (same live link as the win/loss sounds): it now starts the hold chime at once, pulls the
@@ -268,6 +273,7 @@ function liveAlert(ev){
   if (!ev || ev.event !== "message") return;
   const age = Date.now()/1000 - (ev.time || 0);
   if (age > 120) return;   // an old alert from the history - never chime for it
+  if (/^(🟡|🟢|🔴) BNB/.test(ev.message || "")) { if (age < 15) { fastUntil = Date.now() + 30000; tick(true); } return; }   // v51 a BNB coin: its own message brings the holding
   if (ev.title === "LIVE BUY") {
     if (ev.id && ev.id === lastBuyId) return;                    // the same alert again (reconnect) - already handled
     if (feed && feed.ts >= (ev.time || 0) + 3 && !(feed.h && feed.h.length)) return;   // the PC already reported after this buy: nothing held
@@ -277,7 +283,7 @@ function liveAlert(ev){
 }
 function holdAlarm(on){
   holdWant = !!on;
-  const play = holdWant && soundOn && actx && sbuf.hold && document.visibilityState === "visible";
+  const play = (holdWant || bnbHeld) && soundOn && actx && sbuf.hold && document.visibilityState === "visible";
   if (play) wakeAudio();
   if (play && !holdSrc) { try { holdSrc = actx.createBufferSource(); holdSrc.buffer = sbuf.hold; holdSrc.loop = true; holdSrc.connect(actx.destination); holdSrc.start(); (window.__played = window.__played || []).push("hold"); } catch(e) { holdSrc = null; } }
   else if (!play && holdSrc) { try { holdSrc.stop(); } catch(e) {} holdSrc = null; }
@@ -323,7 +329,7 @@ function popup(tr){ (window.__played = window.__played || []).push('win');
   $("pop").className = big ? "bigp" : "";
   $("pop-t").textContent = big ? "🏆 BIG WIN 🏆" : tr[4] >= LIVE_SOUND ? "✅ NICE WIN" : "✅ WIN";
   $("pop-t").style.color = big ? "var(--gold)" : "var(--green)";
-  $("pop-d").textContent = `${tr[1]}   ${tr[4] >= 0 ? "+" : ""}${tr[4]}%   ${tr[3] >= 0 ? "+" : ""}${tr[3].toFixed(4)} SOL`;
+  $("pop-d").textContent = `${tr[1]}   ${tr[4] >= 0 ? "+" : ""}${tr[4]}%   ${tr[5] || `${tr[3] >= 0 ? "+" : ""}${tr[3].toFixed(4)} SOL`}`;
   $("pop-s").textContent = `${tr[2]} · ${tr[0].slice(6)}`;
   $("pop").style.display = "block"; tune(big);
   clearTimeout(popTimer); popTimer = setTimeout(() => $("pop").style.display = "none", 12000);
@@ -400,6 +406,7 @@ function startFeedLive(){
       let ev; try { ev = JSON.parse(e.data); } catch(x) { return; }
       if (ev.event !== "message" || !ev.message) return;
       let b; try { b = JSON.parse(ev.message); } catch(x) { return; }
+      if (b && b.bnb) { bnbIn(b); return; }   // v51
       if (!b || b.v !== 1 || (feed && b.ts < feed.ts)) return;
       feed = b; lastFeedT = Date.now(); diag.feed = "OK (live)"; useRpx(feed);
       celebrate(feed); checkAck(feed); render();
@@ -442,6 +449,10 @@ async function readFeedSince(since, ms){
     const txt = await r.text();
     if (!r.ok) { diag.feed = `HTTP ${r.status} ${txt.slice(0,60)}`; return null; }
     const lines = txt.trim() ? txt.trim().split("\n") : [];
+    for (let i = lines.length - 1; i >= 0; i--) {   // v51 the newest BNB message
+      if (!lines[i].includes('\\"bnb\\":1')) continue;
+      try { bnbIn(JSON.parse(JSON.parse(lines[i]).message)); break; } catch(e) {}
+    }
     for (let i = lines.length - 1; i >= 0; i--) {
       try { const ev = JSON.parse(lines[i]); if (ev.event === "message" && ev.message) { const b = JSON.parse(ev.message); if (b && b.v === 1) { diag.feed = `OK (${lines.length} msgs, ${since})`; return b; } } } catch(e) {}
     }
@@ -495,6 +506,7 @@ function render(){
   setStat("cur", f.stats.cur); setStat("all", f.stats.all); setStat("today", f.stats.today);
   byTrader(f.bt);   // v40 (RD 12-20 14:05): BY TRADER · TODAY replaces "Current strategy" (every Main trade ever)
   renderHolds();
+  try { renderBnb(); } catch(e) { console.log("bnb: " + e); }   // v51
   $("trh").textContent = live ? "Live trades" : "Paper trades (WIN-5H / WIN-5H-MA)";
   const box = $("trades"); box.textContent = "";
   const trs = mergedTr(f);   // v19: feed + the newest alerts
@@ -637,6 +649,164 @@ function renderHolds(){
     box.appendChild(d);
   }
 }
+// ---------------------------------------------------------------- v51 BNB (RD 2027-01-01 17:09): the BNB BOT row, its coins with the live %, SELL and REBUY
+// The PC sends a small message of its own ({bnb:1}) the moment something changes. The % is read by the phone itself: what Flap's
+// Portal would pay for all our coins right now, the same question the PC asks every block. Orders are signed with the phone key like every order.
+const BNB_RPCS = ["https://bsc-rpc.publicnode.com", "https://bsc-dataseed.bnbchain.org"], PORTAL = "0xe2ce6ab80874fa9fa2aae65d277dd6b8e65c9de0";
+const BSIZES = [12, 30, 60, 100], BRULES = [["+40 / −30 · 7 min", 40, 30], ["+40 / −20 · 7 min", 40, 20], ["+40 / −50 · 7 min", 40, 50], ["+40 / no stop · 7 min", 40, 95]];
+const usd$ = x => `${x >= 0 ? "+" : "−"}$${Math.abs(x).toFixed(2)}`;
+let bnb = null, bpx = {}, bWait = {}, bMsg = {}, bEdit = null, bCards = {}, bWarm = 0;   // bWait / bMsg: card key or "row" -> the order on its way / the answer to show
+function bnbIn(b){
+  if (!b || (bnb && b.ts < bnb.ts)) return;
+  bnb = b;
+  for (const c of b.a || []) {   // the same sounds as for SOL: once for each sale, never for an old one
+    const k = `bnb|${c[0]}|${c[5]}`;
+    if (!c[11] || seen.has(k)) continue;
+    seen.add(k); store.set("sts_seen", JSON.stringify([...seen].slice(-200)));
+    if (Date.now() - c[5] > 120000) continue;
+    const d = new Date(c[5]);
+    if (c[3] > 0 && c[4] >= LIVE_SOUND) popup([`${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`, c[1], "BNB BOT", c[3], Math.round(c[4]), usd$(c[3])]);
+    else if (c[3] < 0) lossSound();
+  }
+  const a = b.ack;
+  if (a) for (const k in bWait) if (bWait[k].n === a.n) {
+    const w = bWait[k]; delete bWait[k];
+    if (!a.ok) bMsg[k] = { t: a.msg === "not held" ? "ALREADY SOLD" : a.msg, at: Date.now(), bad: true };
+    else if (w.what === "sell") bMsg[k] = { t: "SELLING…", at: Date.now(), busy: true };
+    else if (w.what === "rebuy") bMsg[k] = { t: "BUYING…", at: Date.now(), busy: true };
+    else bMsg[k] = { t: "PC: " + (w.what === "stop" ? (w.on ? "stopped - no new buys" : "started - buys again") : "saved"), at: Date.now() };
+    if (k === "row" && !a.ok) bEdit = null;
+  }
+  try { renderBnb(); } catch(e) { console.log("bnb: " + e); }
+}
+async function bnbSend(key, what, o){   // the order goes out first, the screen after
+  if (!sellKey || (bWait[key] && Date.now() - bWait[key].at < 12000)) return;
+  const n = newNonce(), ts = Date.now(), p = JSON.stringify(o);
+  bWait[key] = { n, what, at: ts, on: o.on }; delete bMsg[key];
+  try {
+    const go = (async () => tfetch(`${RELAY}/${await cmdTopic()}`, { method: "POST", body: JSON.stringify({ v: 2, k: "bnb", p, ts, n, sig: await signCmd2("bnb", p, ts, n) }) }, 10000))();
+    renderBnb();
+    const r = await go;
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    fastUntil = Date.now() + 30000;
+    if (!fesOK) setTimeout(() => tick(true), 1500);
+  } catch(e) { if (bWait[key] && bWait[key].n === n) { delete bWait[key]; bMsg[key] = { t: "NOT SENT - TRY AGAIN", at: Date.now(), bad: true }; if (key === "row") bEdit = null; renderBnb(); } }
+}
+const word = v => BigInt(v).toString(16).padStart(64, "0");
+async function bnbPrices(){
+  await Promise.all((bnb && bnb.c || []).filter(c => !c[7] && BigInt(c[4]) > 0n).map(async c => {
+    const data = "0xfc847c2b" + word(c[0]) + word(0) + word(c[4]);
+    const one = async u => {
+      const r = await tfetch(u, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_call", params: [{ to: PORTAL, data }, "latest"] }) }, 2500);
+      const v = Number(BigInt((await r.json()).result.slice(0, 66))) / 1e18;
+      if (!(v >= 0)) throw new Error("empty");
+      return v;
+    };
+    try { const t = Date.now(), v = await Promise.any(BNB_RPCS.map(one)), k = c[0] + "|" + c[5]; if (!bpx[k] || t > bpx[k].at) bpx[k] = { v, at: t }; } catch(e) {}
+  }));
+}
+const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt) e.textContent = txt; return e; };
+function bnbBtn(key){ const w = bWait[key], m = bMsg[key]; return w && Date.now() - w.at < 12000 ? "wait" : m && Date.now() - m.at < (m.busy ? 8000 : 5000) ? m : null; }
+function renderBnb(){
+  const st = bnb && bnb.st, now = Date.now(), box = $("bholds"), alive = bnb && bnb.up && now / 1000 - bnb.ts < 1500;
+  renderBnbRow(st, alive);
+  const want = [];
+  if (st) for (const c of bnb.c || []) want.push([c[0] + "|" + c[5], c, 0]);
+  if (st) for (const c of bnb.a || []) if (now < c[6]) want.push([c[0] + "|s" + c[5], c, 1]);
+  const keys = new Set(want.map(x => x[0]));
+  for (const k in bCards) if (!keys.has(k)) { bCards[k].d.remove(); delete bCards[k]; }
+  bnbHeld = want.some(x => !x[2] && x[1][12] && now < x[1][6] + 60000); holdAlarm(holdWant);
+  for (const [k, c, sold] of want) {
+    let q = bCards[k];
+    if (!q) {   // a card is made once and then only its words change: a tap never falls into a rebuild
+      const d = el("div", "hold bnb"), top = el("div", "top"), nm = el("span", "nm", `${c[1]} · BNB${c[sold ? 11 : 12] ? "" : " · paper"}`), pc = el("span", "pc"), l1 = el("div", "small"), l2 = el("div", "small"), b = el("button", "sell");
+      l2.style.color = "var(--dim)"; top.append(nm, pc); d.append(top, l1, l2); if (sellKey) d.append(b);
+      const born = Date.now();   // the card has just changed (SELL <-> REBUY): the second tap of a double tap does nothing
+      q = bCards[k] = { d, pc, l1, l2, b, c }; box.appendChild(d);
+      b.addEventListener("click", () => Date.now() - born < 1000 ? 0 : sold ? bnbSend(k, "rebuy", { do: "rebuy", tok: c[0], of: c[5] }) : bnbSend(k, "sell", { do: "sell", tok: c[0], of: c[5] }));
+    }
+    const s = bnbBtn(k), B = (t, off, cls) => { q.b.textContent = t; q.b.disabled = !!off; q.b.className = "sell" + (cls ? " " + cls : ""); };
+    const late = s === null && bWait[k] && now - bWait[k].at < 17000;
+    if (sold) {
+      const [, , , net, pct, , until, why, buying, msg, no] = c;
+      q.pc.textContent = `${pct >= 0 ? "+" : ""}${pct.toFixed(1)}%`; q.pc.style.color = net > 0 ? "var(--green)" : "var(--red)";
+      q.l1.textContent = `SOLD · ${usd$(net)} · ${why}`; q.l2.textContent = `REBUY possible for ${fmtLeft((until - now) / 1000)}`;
+      if (s === "wait") B("REBUY SENT - waiting for the PC…", 1);
+      else if (buying || (s && s.busy)) B("BUYING…", 1);
+      else if (late) B("NO ANSWER FROM THE PC", 1);
+      else if (s) B(s.t, 1);
+      else if (msg || no) B(msg || no, no ? 1 : 0, no ? "" : "re");
+      else B(`REBUY $${st[3]}`, 0, "re");
+      continue;
+    }
+    const [, , size, cost, , t, sellAt, selling, pv, pp, px, paid] = c, l = bpx[k], age = now / 1000 - bnb.ts;
+    let v = null, pct = null, src = "waiting for a price";
+    if (l && now - l.at <= 4000) { v = l.v * px; pct = (l.v / cost - 1) * 100; src = `live from the chain ${Math.max(0, Math.round((now - l.at) / 1000))}s ago`; }
+    else if (pp != null && age <= 20) { v = pv; pct = pp; src = `PC ${Math.round(age)}s ago`; }
+    if (now > sellAt + 60000) { v = pct = null; src = "no news from the PC - probably sold"; }
+    q.pc.textContent = pct == null ? "…" : `${pct >= 0 ? "+" : ""}${pct.toFixed(1)}%`;
+    q.pc.style.color = pct == null ? "var(--dim)" : pct >= BIG ? "var(--gold)" : pct >= 0 ? "var(--green)" : "var(--red)";
+    q.l1.textContent = `paid $${paid.toFixed(2)}` + (v == null ? ` · ${src}` : ` → now ≈$${v.toFixed(2)} (${usd$(v - paid)}) · ${src}`);
+    q.l2.textContent = `held ${fmtLeft((now - t) / 1000)} · ` + (selling ? "SELLING NOW" : `auto-sell in ${fmtLeft((sellAt - now) / 1000)}`);
+    if (selling || (s && s.busy)) B("SELLING…", 1);
+    else if (s === "wait") B("SELL SENT - waiting for the PC…", 1);
+    else if (late) B("NO ANSWER - TAP TO SELL AGAIN");
+    else if (s) B(s.t, 1);
+    else B("SELL ALL NOW");
+  }
+}
+function renderBnbRow(st, alive){
+  const box = $("trs"); let row = box.querySelector(".brow");
+  if (!bnb) { if (row) row.remove(); return; }
+  if (!row) {
+    row = el("div", "brow");
+    row.innerHTML = '<div class="tnm"><span class="hd"></span>BNB BOT<span class="sown"></span></div><button class="bst">STOP</button><div class="cl l1"></div><div class="cl l2"></div>' +
+      '<div class="trsel"><label>Position<select class="sp"></select></label><label>Size<select class="ss"></select></label><label>Rules<select class="se"></select></label></div><div class="cl bm"></div>';
+    const set = () => {
+      const q = [row.querySelector(".sp").value, +row.querySelector(".ss").value, ...row.querySelector(".se").value.split("/").map(Number)];
+      bEdit = { q, at: Date.now() }; bnbSend("row", "set", { do: "set", mode: q[0], usd: q[1], tp: q[2], sl: q[3] });
+    };
+    for (const c of ["sp", "ss", "se"]) row.querySelector("." + c).addEventListener("change", set);
+    row.querySelector(".bst").addEventListener("click", () => { const on = !(bnb && bnb.st && bnb.st[1]); bnbSend("row", "stop", { do: "stop", on }); });
+  }
+  const sr = box.querySelector(".srow");   // right under ST6 BOT, as on the PC
+  if (row.parentNode !== box || row.previousElementSibling !== (sr || null)) box.insertBefore(row, sr ? sr.nextSibling : box.firstChild);
+  const Q = c => row.querySelector(c), live = st && st[0] === "live", n = (bnb.c || []).length;
+  Q(".hd").style.background = !st || !alive ? "#555" : !st[2] ? "var(--red)" : st[1] ? "var(--gold)" : live ? "var(--green)" : "#555";
+  Q(".sown").textContent = live ? "LIVE · REAL MONEY" : "new BNB coins"; Q(".sown").style.color = live ? "var(--red)" : "";
+  if (!st || !alive) cline(Q(".l1"), [[!st ? "BNB trader not running on the PC" : "no news from the PC", "cr"]]);
+  else cline(Q(".l1"), [[!st[2] ? "no news from the chain" : st[1] ? "STOPPED" : n ? `Holding ${n}` : live ? "Live" : "Paper", !st[2] ? "cr" : st[1] ? "co" : n ? "cg" : "cd"],
+    [" · " + (!st[6] ? "no wallet yet" : st[7] == null ? "…" : `${st[7].toFixed(3)} BNB $${Math.round(st[7] * st[8])}`), "cd"]]);
+  const w = bWait.row, m = bMsg.row, ms = Q(".bm");
+  if (w && Date.now() - w.at < 20000) { ms.textContent = "sent · waiting for the PC…"; ms.style.color = "var(--gold)"; }
+  else if (w) { delete bWait.row; bMsg.row = { t: "no answer from the PC", at: Date.now(), bad: true }; }
+  else if (m && Date.now() - m.at < 8000) { ms.textContent = m.t; ms.style.color = m.bad ? "var(--red)" : "var(--green)"; }
+  else ms.textContent = "";
+  Q(".bst").disabled = !sellKey;
+  for (const c of ["sp", "ss", "se"]) Q("." + c).disabled = !sellKey || !st;
+  if (!st) return;
+  cline(Q(".l2"), [["Today ", "cd"], [`${st[9]}W`, "cg"], [" · ", "cd"], [`${st[10]}L`, "cr"], [` · ${usd$(st[11])}`, st[11] >= 0 ? "cg" : "cr"], [" · all ", "cd"], [`${st[12]}W`, "cg"], [" · ", "cd"], [`${st[13]}L`, "cr"]]);
+  Q(".bst").textContent = st[1] ? "START" : "STOP"; Q(".bst").className = "bst" + (st[1] ? " go" : "");
+  const pcv = [st[0], st[3], st[4], st[5]];
+  if (bEdit && (Date.now() - bEdit.at > 20000 || (!bWait.row && Date.now() - bEdit.at > 3000) || JSON.stringify(bEdit.q) === JSON.stringify(pcv))) bEdit = null;
+  const v = bEdit ? bEdit.q : pcv, put = (c, list, cur) => {   // touched only when something changed: an open picker stays open
+    const e = Q(c), k = JSON.stringify([list, cur]); if (e.dataset.k === k || document.activeElement === e && !bEdit && e.dataset.k && e.value === String(cur)) return; e.dataset.k = k;
+    e.textContent = ""; for (const [a, t] of list) { const o = el("option", "", t); o.value = String(a); e.appendChild(o); }
+    if (!list.some(x => String(x[0]) === String(cur))) { const o = el("option", "", String(cur)); o.value = String(cur); e.appendChild(o); }
+    e.value = String(cur);
+  };
+  put(".sp", [["live", "Live"], ["test", "Paper"]], v[0]);
+  put(".ss", BSIZES.map(x => [x, "$" + x]), v[1]);
+  put(".se", BRULES.map(x => [`${x[1]}/${x[2]}`, x[0]]), `${v[2]}/${v[3]}`);
+}
+let bBusy = false;
+setInterval(async () => {
+  if (!topic || !bnb || document.visibilityState !== "visible") return;
+  const open = (bnb.c || []).length, aft = (bnb.a || []).length;
+  if ((open || aft) && Date.now() - bWarm > 25000) { bWarm = Date.now(); fetch(RELAY + "/", { cache: "no-store" }).catch(() => {}); }   // keeps the line to the relay warm: the tap goes out at once
+  if (open && !bBusy) { bBusy = true; bnbPrices().finally(() => { bBusy = false; renderBnb(); }); }
+  if (open || aft || bWait.row || bMsg.row) renderBnb();
+}, 500);
 let pending = null, confirmFn = null;
 function askConfirm(title, text, yes, color, fn){   // v10: one confirm box for every phone action
   pending = null; confirmFn = fn;
@@ -996,7 +1166,7 @@ async function tick(force){
   rpcBalance().then(b => { if (b != null) { chainBal = b; render(); } showDiag(); });
 }
 // v23: update itself - a newer version on GitHub reloads the app (never while you are editing, sending or confirming)
-const APPV = "v50"; let verAt = 0, updReady = false;
+const APPV = "v51"; let verAt = 0, updReady = false;
 // v27 (RD 12-12 21:50 "not making sounds"): a reload re-locks the phone's sound until the next tap, so a new version is
 // loaded only while the app is in the background (or when you open it) - never while you are watching it
 async function checkVersion(){
@@ -1017,7 +1187,7 @@ setInterval(() => { if (topic && document.visibilityState === "visible") tick();
 let cpBusy = false;   // v44: the phone's own chain price every 1 s while a coin is held (was 2 s) · v49: every 0.5 s
 setInterval(async () => { if (cpBusy || !(topic && document.visibilityState === "visible" && feed && feed.h && feed.h.length)) return; cpBusy = true; try { await chainPrices(); renderHolds(); } finally { cpBusy = false; } }, 500);   // v37 + v44
 setInterval(() => { if (topic && document.visibilityState === "visible" && (Date.now() < fastUntil || (feed && feed.h && feed.h.length))) tick(); }, 5000);   // v38
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { wakeAudio(); tick(Date.now() - lastFeedT >= 20000); } else { stopLive(); }  holdAlarm(holdWant); });   // v28: chime pauses off screen, resumes on screen   // v20: the live stream reopens when the app is back on screen
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { wakeAudio(); tick(true); } else { stopLive(); }  holdAlarm(holdWant); });   // v28: chime pauses off screen, resumes on screen   // v20: the live stream reopens when the app is back on screen
 let deferred = null;
 window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); deferred = e; $("inst").style.display = "block"; });
 $("inst").addEventListener("click", async () => { if (!deferred) return; deferred.prompt(); try { await deferred.userChoice; } catch(e) {} deferred = null; $("inst").style.display = "none"; });
