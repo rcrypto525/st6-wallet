@@ -653,7 +653,7 @@ function renderHolds(){
 // The PC sends a small message of its own ({bnb:1}) the moment something changes. The % is read by the phone itself: what Flap's
 // Portal would pay for all our coins right now, the same question the PC asks every block. Orders are signed with the phone key like every order.
 const BNB_RPCS = ["https://bsc-rpc.publicnode.com", "https://bsc-dataseed.bnbchain.org"], PORTAL = "0xe2ce6ab80874fa9fa2aae65d277dd6b8e65c9de0";
-const BSIZES = [12, 30, 60, 100], BRULES = [["+40 / −30 · 7 min", 40, 30], ["+40 / −20 · 7 min", 40, 20], ["+40 / −50 · 7 min", 40, 50], ["+40 / no stop · 7 min", 40, 95]];
+const BSIZES = [3, 5, 12, 30, 60, 100], BRULES = [["+40 / −30 · 7 min", 40, 30], ["+40 / −20 · 7 min", 40, 20], ["+40 / −50 · 7 min", 40, 50], ["+40 / no stop · 7 min", 40, 95]];
 const usd$ = x => `${x >= 0 ? "+" : "−"}$${Math.abs(x).toFixed(2)}`;
 let bnb = null, bpx = {}, bWait = {}, bMsg = {}, bEdit = null, bCards = {}, bWarm = 0;   // bWait / bMsg: card key or "row" -> the order on its way / the answer to show
 function bnbIn(b){
@@ -1166,7 +1166,7 @@ async function tick(force){
   rpcBalance().then(b => { if (b != null) { chainBal = b; render(); } showDiag(); });
 }
 // v23: update itself - a newer version on GitHub reloads the app (never while you are editing, sending or confirming)
-const APPV = "v51"; let verAt = 0, updReady = false;
+const APPV = "v52"; let verAt = 0, updReady = false;
 // v27 (RD 12-12 21:50 "not making sounds"): a reload re-locks the phone's sound until the next tap, so a new version is
 // loaded only while the app is in the background (or when you open it) - never while you are watching it
 async function checkVersion(){
